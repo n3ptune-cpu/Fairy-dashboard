@@ -523,31 +523,58 @@ func (s *Store) Merge(cfg *config.Panel) ([]Entry, []string, error) {
 			skipped = append(skipped, line)
 		}
 	}
-	for _, h := range hosts {
+	// why host i is skipped ("": it is not), so that the lines come out in the file's order
+	why := make([]string, len(hosts))
+	entries := make([]Entry, len(hosts))
+	var waiting []int
+	for i, h := range hosts {
 		sec, err := s.Secret(h.ID)
 		if statefile.IsNotAFile(err) {
 			return nil, nil, fmt.Errorf("the tokens of the host %s: %w", h.ID, err)
 		}
 		if err != nil {
-			skipped = append(skipped, fmt.Sprintf("managed host %s: tokens unreadable (%v): Re-pair it", h.ID, err))
+			why[i] = fmt.Sprintf("managed host %s: tokens unreadable (%v): Re-pair it", h.ID, err)
 			continue
 		}
-		e := s.EntryOf(h, sec)
-		if err := Check(cfg, e); err != nil {
-			skipped = append(skipped, fmt.Sprintf("managed host %s skipped: %v", h.ID, oneLine(err)))
-			continue
+		entries[i] = s.EntryOf(h, sec)
+		waiting = append(waiting, i)
+	}
+	// A host is checked against the agents added before it, and one can name another host as its relay
+	// (wol.relay, bmc_power.relay). Re-pair puts a host at the end of the list, so a relay can come after the
+	// host that uses it, and that host must not be skipped for it. So the hosts that did not pass are tried
+	// again for as long as one more gets in. The first pass is the old loop; a list in which every relay comes
+	// first is added in the same order as before. What never passes (a clash with config.yaml, a bad entry) is
+	// skipped with the reason of its last try.
+	for progress := true; progress && len(waiting) > 0; {
+		progress = false
+		var still []int
+		for _, i := range waiting {
+			e := entries[i]
+			if err := Check(cfg, e); err != nil {
+				why[i] = fmt.Sprintf("managed host %s skipped: %v", hosts[i].ID, oneLine(err))
+				still = append(still, i)
+				continue
+			}
+			why[i] = ""
+			cfg.Agents = append(cfg.Agents, e.Agent)
+			if e.Override != nil {
+				cfg.Systems = withOverride(cfg.Systems, *e.Override) // not nil: Check passed
+				j := slices.IndexFunc(cfg.Systems, func(x config.SystemOverride) bool { return x.ID == e.Override.ID })
+				o := cfg.Systems[j] // with the machine's own timings from config.yaml, if it has them
+				e.Override = &o
+			}
+			if e.Proxmox != nil {
+				cfg.Proxmox = append(cfg.Proxmox, *e.Proxmox)
+			}
+			added = append(added, e)
+			progress = true
 		}
-		cfg.Agents = append(cfg.Agents, e.Agent)
-		if e.Override != nil {
-			cfg.Systems = withOverride(cfg.Systems, *e.Override) // not nil: Check passed
-			i := slices.IndexFunc(cfg.Systems, func(x config.SystemOverride) bool { return x.ID == e.Override.ID })
-			o := cfg.Systems[i] // with the machine's own timings from config.yaml, if it has them
-			e.Override = &o
+		waiting = still
+	}
+	for _, line := range why {
+		if line != "" {
+			skipped = append(skipped, line)
 		}
-		if e.Proxmox != nil {
-			cfg.Proxmox = append(cfg.Proxmox, *e.Proxmox)
-		}
-		added = append(added, e)
 	}
 	return added, skipped, nil
 }
