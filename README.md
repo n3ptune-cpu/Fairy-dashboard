@@ -1546,6 +1546,41 @@ the command says so and the host is added without the token (write the cluster u
 hand-written `proxmox:` entry keeps working and wins on the same id. `tls_server_name` can also be set on
 hand-written entries.
 
+### Moving config.yaml agents into the panel (`fairy admin import-agents`)
+
+Agents written into `config.yaml` can be moved into the panel's own list, so that they are kept like a host
+added with Add host (`managed-hosts.yaml`, tokens in `secrets/`) and `config.yaml` no longer has to be edited
+for them. It moves the `agents:` entries and the `systems:` entries of their Wake-on-LAN and BMC power-on. It
+does not touch `proxmox:` (clusters stay in config.yaml for now) or anything else.
+
+What is carried over: name, url, site, group (when it differs from the site), `node`, `links_to`, power control,
+self-update, Wake-on-LAN relay, `power_links`, `power_exclude_from_total`, `ups_powers`, `ups_names`,
+`socket_links`, `home_assistant_system`, `fan_control` (the vendor; its token is the host's control token),
+`dwservice_url`, `verify_tls`, and the Wake-on-LAN / BMC power-on entry of the host. The read and control
+tokens are copied from the environment variables the entries name into `secrets/agent-<id>.json` (0600).
+Changes made in Edit host stay: they are kept under the host's id, which does not change.
+
+What is refused (nothing is written then): an entry with `tags:` or `owner:`, one with two different control
+tokens (`control_token_env` and `fan_control.control_token_env`), a missing or short token variable, and a
+config.yaml that would be invalid without the moved entries. A `systems:` entry with a name, labels,
+`dwservice_url` or `wake_update` stays in config.yaml.
+
+The service user cannot read `fairy.env` and root must not write the panel's state, so the command runs as the
+service user with the environment passed in. It is a dry run unless `--apply` is given:
+
+```
+sudo bash -c 'set -a; . /etc/fairy/fairy.env; exec sudo -E -u fairy fairy admin import-agents'
+sudo bash -c 'set -a; . /etc/fairy/fairy.env; exec sudo -E -u fairy fairy admin import-agents --apply --windows PROJECT-REBUILD-ID'
+```
+
+`--windows ID,ID` names the agents that run Windows (every other one is taken as Linux; Re-pair makes its
+command from that), `--only ID,ID` moves just those, `--out FILE` says where the new config is written.
+config.yaml is never changed by the command: it writes `<data_dir>/config.migrated.yaml` (config.yaml without
+the moved entries) and prints the three commands that put it in place and restart the panel. Until then the
+old entries win and the copies in the panel are skipped with a log line. The hosts are shown as "not verified"
+(they were not paired with a join code); Re-pair replaces that with a verified pairing. The `AGENT_TOKEN_*`
+lines of the environment file are no longer used by moved hosts and can be deleted once they are seen online.
+
 ### Edit host
 
 An admin can change a machine's options in the panel: the machine's page, the ⋯ menu, **Edit host**. The
