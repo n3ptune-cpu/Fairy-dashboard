@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -61,8 +62,24 @@ type Host struct {
 	ProxmoxWanted bool `yaml:"proxmox_wanted,omitempty" json:"proxmox_wanted"`
 	// BMCPower: powering it on through its BMC, by a relay agent's bmc_relay target.
 	BMCPower *config.BMCPower `yaml:"bmc_power,omitempty" json:"bmc_power,omitempty"`
-	AddedAt  time.Time        `yaml:"added_at" json:"added_at"`
-	AddedBy  string           `yaml:"added_by,omitempty" json:"added_by"`
+	// What an agents: entry of config.yaml can say that Add host does not ask for. `fairy admin import-agents`
+	// fills these when it moves such an entry into the panel; all of them are optional and each means what the
+	// key of the same name means in config.yaml (see config.Agent).
+	LinksTo               string              `yaml:"links_to,omitempty" json:"links_to,omitempty"`
+	Group                 string              `yaml:"group,omitempty" json:"group,omitempty"` // only when it differs from Site
+	DWServiceURL          string              `yaml:"dwservice_url,omitempty" json:"dwservice_url,omitempty"`
+	VerifyTLS             *bool               `yaml:"verify_tls,omitempty" json:"verify_tls,omitempty"`
+	PowerLinks            map[string]string   `yaml:"power_links,omitempty" json:"power_links,omitempty"`
+	PowerExcludeFromTotal []string            `yaml:"power_exclude_from_total,omitempty" json:"power_exclude_from_total,omitempty"`
+	UPSPowers             map[string][]string `yaml:"ups_powers,omitempty" json:"ups_powers,omitempty"`
+	UPSNames              map[string]string   `yaml:"ups_names,omitempty" json:"ups_names,omitempty"`
+	SocketLinks           map[string]string   `yaml:"socket_links,omitempty" json:"socket_links,omitempty"`
+	HomeAssistantSystem   string              `yaml:"home_assistant_system,omitempty" json:"home_assistant_system,omitempty"`
+	// FanControl is the BMC vendor of config.yaml's fan_control (only "supermicro"). Its control token is the
+	// host's control token (Secret.ControlToken): there is no second one.
+	FanControl string    `yaml:"fan_control,omitempty" json:"fan_control,omitempty"`
+	AddedAt    time.Time `yaml:"added_at" json:"added_at"`
+	AddedBy    string    `yaml:"added_by,omitempty" json:"added_by"`
 	// What the agent said when it paired.
 	AgentVersion string `yaml:"agent_version,omitempty" json:"agent_version"`
 	Hostname     string `yaml:"hostname,omitempty" json:"hostname"`
@@ -120,6 +137,21 @@ func (h Host) Agent(sec Secret) config.Agent {
 	if h.lostNode() {
 		a.Node = ""
 	}
+	// the settings an imported config.yaml entry brought along (zero for a host that Add host made)
+	if h.Group != "" {
+		g := h.Group
+		a.Group = &g
+	}
+	if h.LinksTo != "" && h.Proxmox == nil && !h.lostNode() {
+		a.LinksTo = h.LinksTo
+	}
+	a.DWServiceURL, a.VerifyTLS, a.HomeAssistantSystem = h.DWServiceURL, h.VerifyTLS, h.HomeAssistantSystem
+	a.PowerLinks, a.SocketLinks, a.UPSNames = maps.Clone(h.PowerLinks), maps.Clone(h.SocketLinks), maps.Clone(h.UPSNames)
+	a.UPSPowers = maps.Clone(h.UPSPowers)
+	a.PowerExcludeFromTotal = slices.Clone(h.PowerExcludeFromTotal)
+	if h.FanControl != "" && sec.ControlToken != "" {
+		a.FanControl = &config.FanControl{Vendor: h.FanControl}
+	}
 	return a
 }
 
@@ -132,6 +164,9 @@ func (h Host) lostNode() bool { return h.ProxmoxWanted && h.Proxmox == nil }
 
 // Shown is the id the host shows as in the panel.
 func (h Host) Shown() string {
+	if h.LinksTo != "" && h.Proxmox == nil && !h.lostNode() {
+		return h.LinksTo
+	}
 	if h.SystemID != "" && !h.lostNode() {
 		return h.SystemID
 	}

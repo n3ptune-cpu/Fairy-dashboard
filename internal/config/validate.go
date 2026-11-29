@@ -360,7 +360,8 @@ func (c *Panel) validateAgents(errs *problems) map[string]*Agent {
 		if a.ControlTokenEnv != "" && !envNameRe.MatchString(a.ControlTokenEnv) {
 			errs.add("agent %s: control_token_env must be an env var name", a.ID)
 		}
-		if a.FanControl != nil && (a.FanControl.Vendor != "supermicro" || !envNameRe.MatchString(a.FanControl.ControlTokenEnv)) {
+		// a host added in the panel has no variable: its fan control uses its control token (managed.Host.FanControl)
+		if a.FanControl != nil && (a.FanControl.Vendor != "supermicro" || (!a.Managed && !envNameRe.MatchString(a.FanControl.ControlTokenEnv))) {
 			errs.add("agent %s: fan_control needs vendor: supermicro and control_token_env", a.ID)
 		}
 		if (a.PowerControl || a.WolRelay || a.SelfUpdate) && !a.HasControl() {

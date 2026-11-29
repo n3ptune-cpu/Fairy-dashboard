@@ -42,6 +42,10 @@ usage: fairy admin [--config FILE] [--env-file FILE] <command> ...
   control disable [--reason TEXT]
   control enable
   host <system-id> power-control disable|enable
+  import-agents [--apply] [--windows ID,ID] [--only ID,ID] [--out FILE]
+      Move the agents: entries of config.yaml (with their Wake-on-LAN / BMC power-on systems: entries) into the
+      panel's own list, tokens copied from the environment into secrets/. Dry run unless --apply. Run it as
+      the service user with the environment file loaded (see the README), never as root.
   poll <system-id> <seconds|default|paused>
   audit tail [-n 20] [--follow] [--json]
   config check
@@ -120,6 +124,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		code, err = c.control(rest[1:])
 	case "host":
 		code, err = c.host(rest[1:])
+	case "import-agents":
+		code, err = c.importAgents(rest[1:])
 	case "poll":
 		code, err = c.poll(rest[1:])
 	case "audit":
