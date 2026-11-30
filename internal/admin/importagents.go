@@ -12,6 +12,7 @@ import (
 
 	"github.com/n3ptune-cpu/Fairy-dashboard/internal/config"
 	"github.com/n3ptune-cpu/Fairy-dashboard/internal/managed"
+	"github.com/n3ptune-cpu/Fairy-dashboard/internal/poller"
 	"github.com/n3ptune-cpu/Fairy-dashboard/internal/statefile"
 )
 
@@ -43,6 +44,12 @@ func (c *cli) importAgents(args []string) (int, error) {
 		return 1, err
 	}
 	winIDs, onlyIDs := splitIDs(*windows), splitIDs(*only)
+	// the node page each agent is linked to by the configuration (links_to, or worked out from id_prefix)
+	nodeOf := map[string]string{}
+	decided, _ := poller.NodeAgents(c.cfg)
+	for node, agent := range decided {
+		nodeOf[agent] = node
+	}
 
 	// 1. what moves
 	var items []managed.Imported
@@ -63,6 +70,7 @@ func (c *cli) importAgents(args []string) (int, error) {
 			problems = append(problems, err.Error())
 			continue
 		}
+		im.LinkNode(a, nodeOf[a.ID])
 		if im.SystemID != "" {
 			usedSystems[im.SystemID] = true
 			systemIDs = append(systemIDs, im.SystemID)
