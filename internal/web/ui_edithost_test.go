@@ -592,3 +592,23 @@ func TestUIEditHostListsTheChangesInThePanelsWords(t *testing.T) {
 		t.Fatalf("after the page removed what is not relayed (and nothing else): %v", nas)
 	}
 }
+
+// A host that is kept in the panel (Add host, import-agents) has its settings in the panel's own list, not in
+// config.yaml: the lines the panel marks managed say "from host settings" and "Back to the host's saved
+// settings", the lines of a host of config.yaml keep their words.
+func TestUIEditHostDialogManagedWords(t *testing.T) {
+	runEhPageScript(t, "eh-managed", `
+  state.me = { can_manage_users: true };
+  const d = data({
+    ups: [ups("rack", { managed: true }), ups("desk", { managed: true, from: "panel", by: "nora@example.com", config_on: true }), ups("attic")],
+    plugs: [plug("a", { managed: true }), plug("b")] });
+  const html = ehView(d, ehDraft());
+  const rows = [...html.matchAll(/<div class="eh-row">(.*?)<\/div>/gs)].map((m) => ({ html: m[1], text: words(m[1]) }));
+  const want = ["RACK UPS read by NAS from host settings", "DESK UPS read by NAS changed here Reset", "ATTIC UPS read by NAS from config.yaml",
+    "a plug read by NAS from host settings", "b plug read by NAS from config.yaml"];
+  const got = rows.slice(0, 5).map((r) => r.text);
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail("the lines:\n" + got.join("\n"));
+  if (!rows[1].html.includes("Back to the host's saved settings for this line")) fail("the Reset of a managed line: " + rows[1].html);
+  if (ehBaseName({ managed: true }) !== "from host settings" || ehBaseName({}) !== "from config.yaml" || ehBaseName(null) !== "from config.yaml") fail("ehBaseName");
+`)
+}

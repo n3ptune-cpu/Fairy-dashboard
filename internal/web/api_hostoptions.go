@@ -268,7 +268,10 @@ type hoMachine struct {
 	base   map[string]config.Links // reading agent -> the links of its entry (config.yaml)
 	names  map[string]string       // reading agent -> the name of the row it is shown as
 	shown  func(id string) string  // poller.ShownID
-	rowOf  func(id string) string  // the name of the row with this id ("": none)
+	// whether the agent with this id is a host that is kept in the panel (Add host, import-agents), so that
+	// what it reads is not from config.yaml; the dialog says "from host settings" for its lines
+	managed func(agent string) bool
+	rowOf   func(id string) string // the name of the row with this id ("": none)
 	// for leftovers: every agent of the panel with the name it is shown under; the agents that answered their
 	// last poll; whether a row id that the stored changes name can be a row of this panel
 	agents   map[string]string
@@ -334,7 +337,8 @@ func (c *reqCtx) hostOptionsMachine(id string) (*hoMachine, error) {
 // when a host's changes are taken out (forgetHostOptions).
 func (s *Server) hostOptionsDevices() *hoMachine {
 	p := s.Poller
-	m := &hoMachine{base: map[string]config.Links{}, names: map[string]string{}, shown: p.ShownID, who: s.people()}
+	m := &hoMachine{base: map[string]config.Links{}, names: map[string]string{}, shown: p.ShownID, who: s.people(),
+		managed: func(id string) bool { a, ok := p.AgentByID(id); return ok && a.Managed }}
 	rows := map[string]string{}
 	for _, x := range p.Snapshot() {
 		rows[x.ID] = x.Name
@@ -1088,10 +1092,14 @@ func (m *hoMachine) view(o adminstate.HostOptions, ignored []string, ignoredCoun
 		// who sees it now, and who would with this machine on it and off it
 		rows := m.counted(o, u.agent).UPSPowers[u.name]
 		others := slices.DeleteFunc(slices.Clone(rows), m.mine)
-		ups = append(ups, map[string]any{"id": u.id, "name": u.label, "agent": u.agent, "agent_name": m.names[u.agent],
+		line := map[string]any{"id": u.id, "name": u.label, "agent": u.agent, "agent_name": m.names[u.agent],
 			"on": slices.Contains(eff.UPSPowers[u.name], m.row.ID), "from": src, "by": by, "at": at,
 			"config_on": slices.Contains(base.UPSPowers[u.name], m.row.ID),
-			"sees":      m.upsSeen(u, rows), "sees_on": m.upsSeen(u, append(slices.Clone(others), m.row.ID)), "sees_off": m.upsSeen(u, others)})
+			"sees":      m.upsSeen(u, rows), "sees_on": m.upsSeen(u, append(slices.Clone(others), m.row.ID)), "sees_off": m.upsSeen(u, others)}
+		if m.managed(u.agent) {
+			line["managed"] = true
+		}
+		ups = append(ups, line)
 	}
 	plugs := []map[string]any{}
 	for _, p := range m.plugs {
@@ -1103,7 +1111,7 @@ func (m *hoMachine) view(o adminstate.HostOptions, ignored []string, ignoredCoun
 		src, by, at := who(p.agent, decided && m.concerns(p, to))
 		_, decided = e.Exclude[p.dev]
 		tsrc, tby, tat := who(p.agent, decided)
-		plugs = append(plugs, map[string]any{"id": p.id, "name": p.label, "agent": p.agent, "agent_name": m.names[p.agent],
+		line := map[string]any{"id": p.id, "name": p.label, "agent": p.agent, "agent_name": m.names[p.agent],
 			"linked": byLink || selfMine, "self": selfMine, "other": strOrNil(m.where(p, eff)), "from": src, "by": by, "at": at,
 			"config_linked": cfgLink || cfgSelf, "config_other": strOrNil(m.where(p, base)),
 			// who sees it now, and who would: linked to this machine, unlinked from it, and after a Reset of the line
@@ -1111,7 +1119,11 @@ func (m *hoMachine) view(o adminstate.HostOptions, ignored []string, ignoredCoun
 			"sees_config": m.plugSeen(p, base.PowerLinks[p.dev]),
 			"in_total":    !slices.Contains(eff.PowerExcludeFromTotal, p.dev), "total_from": tsrc, "total_by": tby, "total_at": tat,
 			"config_in_total": !slices.Contains(base.PowerExcludeFromTotal, p.dev),
-			"mine":            byLink || selfMine || (m.agent != "" && p.agent == m.agent)})
+			"mine":            byLink || selfMine || (m.agent != "" && p.agent == m.agent)}
+		if m.managed(p.agent) {
+			line["managed"] = true
+		}
+		plugs = append(plugs, line)
 	}
 	if ignored == nil {
 		ignored = []string{}
