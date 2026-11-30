@@ -271,7 +271,7 @@ type hoMachine struct {
 	// whether the agent with this id is a host that is kept in the panel (Add host, import-agents), so that
 	// what it reads is not from config.yaml; the dialog says "from host settings" for its lines
 	managed func(agent string) bool
-	rowOf  func(id string) string  // the name of the row with this id ("": none)
+	rowOf   func(id string) string // the name of the row with this id ("": none)
 	// for leftovers: every agent of the panel with the name it is shown under; the agents that answered their
 	// last poll; whether a row id that the stored changes name can be a row of this panel
 	agents   map[string]string
