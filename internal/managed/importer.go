@@ -105,6 +105,22 @@ func FromConfig(a config.Agent, sys *config.SystemOverride, osName string, geten
 	return im, nil
 }
 
+// LinkNode writes down the node page an agents: entry was linked to without saying so. An entry with node: and
+// no links_to relied on the panel inferring its Proxmox node from the id_prefix its id begins with (config
+// check lists these as "inferred from id_prefix"). A managed host is matched to its page by the id it shows
+// as (Host.Shown): without links_to that is its own id, not its node's, so the node's page never found the host
+// and showed no Re-pair. nodeID is the node id the configuration decides for the agent ("" when it decides none);
+// an entry that has its own links_to, or no node:, is left as it is. It changes nothing at runtime: the panel
+// was already making the same link.
+func (im *Imported) LinkNode(a config.Agent, nodeID string) {
+	if nodeID == "" || a.Node == "" || a.LinksTo != "" || im.Host.LinksTo != "" {
+		return
+	}
+	im.Host.LinksTo = nodeID
+	im.Notes = append(im.Notes, "no links_to: its node page "+nodeID+" was worked out from the id_prefix; it is written as links_to now, "+
+		"so that the page finds the host (Re-pair)")
+}
+
 // movable reports whether a systems: entry holds nothing but what a managed host can carry (Wake-on-LAN, BMC
 // power-on).
 func movable(o config.SystemOverride) bool {

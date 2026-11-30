@@ -1559,6 +1559,8 @@ self-update, Wake-on-LAN relay, `power_links`, `power_exclude_from_total`, `ups_
 `dwservice_url`, `verify_tls`, and the Wake-on-LAN / BMC power-on entry of the host. The read and control
 tokens are copied from the environment variables the entries name into `secrets/agent-<id>.json` (0600).
 Changes made in Edit host stay: they are kept under the host's id, which does not change.
+An entry with `node:` and no `links_to` was linked to its Proxmox node by the `id_prefix` its id begins with; the import
+writes that node's id as `links_to` (and says so in a note), so the node's page finds the host and shows Re-pair.
 
 What is refused (nothing is written then): an entry with `tags:` or `owner:`, one with two different control
 tokens (`control_token_env` and `fan_control.control_token_env`), a missing or short token variable, and a

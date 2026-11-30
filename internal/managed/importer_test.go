@@ -208,3 +208,38 @@ func TestImportRefusesWhatItCannotCarry(t *testing.T) {
 		t.Error("an unknown system was accepted")
 	}
 }
+
+// An agents: entry with node: and no links_to was linked to its node by the id_prefix; once it is a managed host
+// it must say so, or the node's page does not find it (no Re-pair).
+func TestLinkNodeWritesTheInferredNodeAsLinksTo(t *testing.T) {
+	a := config.Agent{ID: "straw-xeon-xd4-agent", Node: "XEON-XD4"}
+	im := Imported{Host: Host{ID: a.ID, Node: a.Node}}
+	if im.Host.Shown() != a.ID {
+		t.Fatalf("before: shown as %q", im.Host.Shown())
+	}
+	im.LinkNode(a, "straw-node-xeon-xd4")
+	if im.Host.LinksTo != "straw-node-xeon-xd4" || im.Host.Shown() != "straw-node-xeon-xd4" {
+		t.Fatalf("links_to %q, shown as %q", im.Host.LinksTo, im.Host.Shown())
+	}
+	if got := im.Host.Agent(Secret{}).LinksTo; got != "straw-node-xeon-xd4" {
+		t.Fatalf("the agents: entry it comes back as has links_to %q", got)
+	}
+	if len(im.Notes) != 1 {
+		t.Fatalf("notes: %v", im.Notes)
+	}
+
+	for name, c := range map[string]struct {
+		agent config.Agent
+		node  string
+	}{
+		"has its own links_to": {config.Agent{ID: "x", Node: "N", LinksTo: "mine"}, "other-node-n"},
+		"has no node:":         {config.Agent{ID: "y"}, "other-node-n"},
+		"no node is decided":   {config.Agent{ID: "z", Node: "N"}, ""},
+	} {
+		other := Imported{Host: Host{ID: c.agent.ID, Node: c.agent.Node, LinksTo: c.agent.LinksTo}}
+		other.LinkNode(c.agent, c.node)
+		if other.Host.LinksTo != c.agent.LinksTo || len(other.Notes) != 0 {
+			t.Errorf("%s: links_to %q, notes %v", name, other.Host.LinksTo, other.Notes)
+		}
+	}
+}
