@@ -513,11 +513,15 @@ func (m *hoMachine) hostView(o adminstate.HostOptions, sites *hoSites) map[strin
 	if b := h.baseWol; b != nil { // what is never set here, as facts: is there a target address, is there a password
 		w["target"], w["password"] = strOrNil(b.Broadcast), b.PasswordEnv != ""
 	}
-	return map[string]any{"key": h.key,
+	out := map[string]any{"key": h.key,
 		"name": map[string]any{"value": name, "from": nfrom, "by": nby, "at": nat, "config": h.baseName},
 		"site": sites.view(),
 		"wol":  w,
 		"run":  h.runView(e)}
+	if m.agent != "" && m.managed(m.agent) { // a host of the panel's own list: its values are not from config.yaml
+		out["managed"] = true
+	}
+	return out
 }
 
 // hoSites is the site of a request's machine and what a change of it would move.

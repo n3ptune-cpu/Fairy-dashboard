@@ -4486,6 +4486,11 @@ const ehFrom = (x, field, draft) => {
   if (now === ehWas(x, field)) return ehStored(x, field) ? "panel" : "config";
   return now === ehConfig(x, field) ? "config" : "panel";
 };
+// What a value that was not changed here is called. A host that is kept in the panel (Add host, or moved in with
+// `fairy admin import-agents`) has its settings in the panel's own list, not in config.yaml: the panel says so with
+// managed: true on the line or on the machine (it leaves the key out for a host of config.yaml).
+const ehBaseName = (x) => (x && x.managed ? "from host settings" : "from config.yaml");
+const ehBackTo = (x) => (x && x.managed ? "Back to the host's saved settings" : "Back to config.yaml");
 // A plug is this machine's when it is linked to it (with this dialog's ticks) or read by its own agent.
 const ehMine = (d, p, draft) => ehNow(p, "plugs", draft) || (!!d.agent && p.agent === d.agent);
 // The words of a line: the panel makes the same ones (api_hostoptions.go; a test holds the two together).
@@ -4574,12 +4579,12 @@ function ehHostTag(d, draft, field) {
   const h = ehHost(d), plan = ehHostPlan(d, draft), reset = !!draft.reset[`${field}:`];
   if (field === "site") {
     const now = ehSiteNow(h, draft);
-    return now ? '<span class="eh-src on">changed here</span>' : h.site.default ? '<span class="eh-src">from config.yaml</span>' : "";
+    return now ? '<span class="eh-src on">changed here</span>' : h.site.default ? `<span class="eh-src">${ehBaseName(h)}</span>` : "";
   }
   const x = h[field], stored = x.from === "panel" && !reset;
   const panel = !reset && (field in plan.body ? plan.body[field] !== undefined && !(field === "name" && plan.body.name === x.config) : stored);
-  return `<span class="eh-src${panel ? " on" : ""}"${stored && x.by ? ` title="${esc(`Changed here. Last change: ${x.by}`)}"` : ""}>${panel ? "changed here" : "from config.yaml"}</span>${stored
-    ? `<button class="btn sm" type="button" data-eh-reset="${field}:" title="Back to config.yaml">Reset</button>` : ""}`;
+  return `<span class="eh-src${panel ? " on" : ""}"${stored && x.by ? ` title="${esc(`Changed here. Last change: ${x.by}`)}"` : ""}>${panel ? "changed here" : ehBaseName(h)}</span>${stored
+    ? `<button class="btn sm" type="button" data-eh-reset="${field}:" title="${ehBackTo(h)}">Reset</button>` : ""}`;
 }
 // The two groups of the dialog about the machine itself. Every value in them is the panel's data or what was
 // typed, and goes through esc().
@@ -4759,8 +4764,8 @@ function ehView(d, draft) {
     const from = ehFrom(x, field, draft);
     const stored = ehStored(x, field) && !ehIsReset(x, field, draft);
     const by = field === "total" ? x.total_by : x.by;
-    return `<span class="eh-src${from === "panel" ? " on" : ""}"${stored && by ? ` title="${esc(`Changed here. Last change to what ${x.agent_name} reads: ${by}`)}"` : ""}>${from === "panel" ? "changed here" : "from config.yaml"}</span>${stored
-      ? `<button class="btn sm" type="button" data-eh-reset="${esc(ehKey(field, x.id))}" title="Back to config.yaml for this line">Reset</button>` : ""}`;
+    return `<span class="eh-src${from === "panel" ? " on" : ""}"${stored && by ? ` title="${esc(`Changed here. Last change to what ${x.agent_name} reads: ${by}`)}"` : ""}>${from === "panel" ? "changed here" : ehBaseName(x)}</span>${stored
+      ? `<button class="btn sm" type="button" data-eh-reset="${esc(ehKey(field, x.id))}" title="${ehBackTo(x)} for this line">Reset</button>` : ""}`;
   };
   // o.note is markup (fixed words, or a name through esc)
   const row = (x, field, o = {}) => `<div class="eh-row"><label class="check opt"><input type="checkbox" data-eh="${field}" value="${esc(x.id)}"${ehNow(x, field, draft) ? " checked" : ""}${o.fixed ? " disabled" : ""}><span>${esc(x.name)}

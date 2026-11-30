@@ -1604,7 +1604,9 @@ decides who can see the UPS and its notifications. The dialog's info button says
   access to it). What you change is kept by the panel (`state.json`, `host_options`) as one decision for each
   line you changed, and laid over the agent's entry each time the agent is polled. Each line of the dialog
   says where its value comes from: **from config.yaml**, or **changed here** with **Reset**, which takes the
-  decision of that line out so that config.yaml's value shows again. The same works for a host added with
+  decision of that line out so that config.yaml's value shows again. For a host kept in the panel's own list
+  (added with Add host, or moved in with `fairy admin import-agents`) the first one reads **from host settings**
+  and Reset goes back to the host's saved settings, because config.yaml is not where those values come from. The same works for a host added with
   **Add host**, whose entry has no such fields: this is how such a host gets its links.
 * **A link belongs to the machine that reads the device.** "Rack UPS powers PC-B" is a line in the entry of
   the NAS whose agent reads the UPS, not in PC-B's. You tick it on PC-B's page; the panel stores it with the
