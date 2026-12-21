@@ -371,10 +371,11 @@ func (p *Poller) helperSeenLocked(id string, s model.System, now time.Time) map[
 
 // AgentInfo is what the Updates page shows about an agent, from its last good /metrics answer.
 type AgentInfo struct {
-	Version    string         // agent_version
-	SelfUpdate map[string]any // the agent's self_update block (nil: off or an older agent)
-	Enabled    bool           // features.self_update
-	SeenAt     time.Time
+	DesktopNotifications bool
+	Version              string         // agent_version
+	SelfUpdate           map[string]any // the agent's self_update block (nil: off or an older agent)
+	Enabled              bool           // features.self_update
+	SeenAt               time.Time
 	// SeenAgo: how long ago that answer came, on the steady clock. SeenAt is a time of day: it can be compared
 	// with another time of day only as long as nobody set the clock in between. A caller that asks "did this
 	// answer come after a moment of mine" goes by SeenAgo and places it on a steady clock of its own (the wake /
@@ -603,6 +604,7 @@ func agentInfoOf(payload jsonx.M, now time.Time) AgentInfo {
 		info.SelfUpdate = SelfUpdateBlock(su)
 	}
 	if f, ok := payload["features"].(map[string]any); ok {
+		info.DesktopNotifications, _ = f["desktop_notifications"].(bool)
 		info.Enabled, _ = f["self_update"].(bool)
 	}
 	return info

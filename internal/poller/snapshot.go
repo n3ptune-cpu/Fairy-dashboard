@@ -295,9 +295,8 @@ func (p *Poller) buildSnapshot() []model.System {
 		delete(systems, a.ID)
 	}
 	pend := p.freshPendingLocked()
-	now := time.Now()
 	for id, s := range systems {
-		if p.asleepLocked(s, now) {
+		if p.asleepLocked(s, clock) {
 			s.Asleep = true
 			systems[id] = s
 		}

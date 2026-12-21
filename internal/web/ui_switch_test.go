@@ -40,8 +40,8 @@ func TestUIThePanelHasOneSwitch(t *testing.T) {
 	js := appJS(t)
 	boxes := regexp.MustCompile(`<input type="checkbox"`).FindAllStringIndex(js, -1)
 	in := len(regexp.MustCompile(`<(label|span) class="check[^"]*"><input type="checkbox"`).FindAllString(js, -1))
-	if len(boxes) != 10 || in != 9 || strings.Count(js, `<label class="note"><input type="checkbox" id="td-renamed">`) != 1 {
-		t.Errorf("tick boxes: %d, of them in a .check: %d (want 10 and 9: the box of Re-pair's dialog is the browser's own)", len(boxes), in)
+	if len(boxes) != 11 || in != 10 || strings.Count(js, `<label class="note"><input type="checkbox" id="td-renamed">`) != 1 {
+		t.Errorf("tick boxes: %d, of them in a .check: %d (want 11 and 10: the box of Re-pair's dialog is the browser's own)", len(boxes), in)
 	}
 }
 

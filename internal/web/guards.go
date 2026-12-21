@@ -44,6 +44,7 @@ func (c *reqCtx) checkCSRF(u *model.User) error {
 // ones that only a passkey can confirm (Turn on, the switching of a plug's socket).
 // They need a browser session, which then goes through the step-up like everything else.
 var sessionOnlyControl = map[string]bool{
+	"POST /api/admin/hosts/{id}/notify":   true,
 	"POST /api/systems/{id}/helper/stop":  true,
 	"POST /api/systems/{id}/helper/start": true,
 	"POST /api/admin/hosts":               true,

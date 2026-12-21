@@ -68,6 +68,13 @@ func (p *Poller) ProxmoxRowsLeftOut(clusterID string) bool {
 }
 
 func (p *Poller) pollProxmox(ctx context.Context, pve config.Proxmox, timeout time.Duration) {
+	p.clusterChange.RLock()
+	defer p.clusterChange.RUnlock()
+	current, exists := p.ClusterCfg(pve.ID)
+	if !exists {
+		return
+	}
+	pve = current
 	start := time.Now()
 	src := "proxmox:" + pve.ID
 	if timeout <= 0 {
@@ -276,6 +283,8 @@ func (p *Poller) nodeLookupsLocked(clusterID string) int {
 // fetchNodeCPU: CPU model from /nodes/{node}/status (cpuinfo.model). The PVE API exposes no DMI/board model;
 // that comes from an agent running on the node. Fetched once per node, best effort.
 func (p *Poller) fetchNodeCPU(pve config.Proxmox, sid string) {
+	p.clusterChange.RLock()
+	defer p.clusterChange.RUnlock()
 	defer func() {
 		p.mu.Lock()
 		delete(p.nodeInflight, sid)
@@ -289,7 +298,11 @@ func (p *Poller) fetchNodeCPU(pve config.Proxmox, sid string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(p.Cfg.RequestTimeout*float64(time.Second)))
 	defer cancel()
-	st, err := p.Backend.FetchNodeStatus(ctx, pve, ref.Node)
+	current, exists := p.ClusterCfg(pve.ID)
+	if !exists || ref.Cluster != pve.ID {
+		return
+	}
+	st, err := p.Backend.FetchNodeStatus(ctx, current, ref.Node)
 	if err != nil {
 		slog.Debug("node status", "system", sid, "error", devices.Describe(err))
 		return

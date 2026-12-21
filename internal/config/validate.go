@@ -321,7 +321,7 @@ func (c *Panel) validateProxmox(errs *problems) {
 		if p.TLSServerName != "" && !hostnameRe.MatchString(p.TLSServerName) {
 			errs.add("proxmox %s: tls_server_name must be a host name", p.ID)
 		}
-		if (p.PowerTokenID == "") != (p.PowerTokenSecretEnv == "") {
+		if (p.PowerTokenID == "") != (p.PowerTokenSecretEnv == "" && p.PowerSecret == "") {
 			errs.add("proxmox %s: power_token_id and power_token_secret_env go together", p.ID)
 		}
 		if p.PowerTokenID != "" && p.PowerTokenID == p.TokenID {

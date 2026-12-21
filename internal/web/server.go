@@ -58,14 +58,15 @@ const uploadsPerMin = 6
 
 // Server is the HTTP server: routes, middleware, sessions, OIDC client and rate limiters.
 type Server struct {
-	Cfg      *config.Panel
-	Secrets  config.Secrets
-	Poller   *poller.Poller
-	Tokens   *tokens.Store
-	Settings *settings.Store
-	Access   *access.Store // users.json: roles, sites, site assignments
-	Version  string
-	Updates  updates.Source // the latest Fairy-agent release for the Updates page; nil = check off
+	proxmoxEditMu sync.Mutex
+	Cfg           *config.Panel
+	Secrets       config.Secrets
+	Poller        *poller.Poller
+	Tokens        *tokens.Store
+	Settings      *settings.Store
+	Access        *access.Store // users.json: roles, sites, site assignments
+	Version       string
+	Updates       updates.Source // the latest Fairy-agent release for the Updates page; nil = check off
 	// PanelUpdates is the latest Fairy-dashboard release (the panel's own version is compared with it; the
 	// panel is updated by hand with `fairy update`); nil = check off.
 	PanelUpdates updates.Source

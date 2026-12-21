@@ -90,7 +90,7 @@ func (b *httpBackend) SetProxmox(c config.Proxmox) error {
 	}
 	var secret, powerSecret string
 	switch {
-	case c.Managed:
+	case c.Managed || c.PanelCredential != "":
 		secret = c.TokenSecret
 	case c.TokenSecretEnv != "":
 		if secret, err = configutil.EnvSecret(c.TokenSecretEnv, "proxmox "+c.ID, 1); err != nil {
@@ -99,7 +99,9 @@ func (b *httpBackend) SetProxmox(c config.Proxmox) error {
 	default:
 		secret = b.p.Secrets.ProxmoxTokenSecret
 	}
-	if c.PowerTokenID != "" && c.PowerTokenSecretEnv != "" { // separate token: VM.PowerMgmt only
+	if c.PanelCredential != "" {
+		powerSecret = c.PowerSecret
+	} else if c.PowerTokenID != "" && c.PowerTokenSecretEnv != "" { // separate token: VM.PowerMgmt only
 		if powerSecret, err = configutil.EnvSecret(c.PowerTokenSecretEnv, "proxmox "+c.ID+" power", 1); err != nil {
 			return err
 		}
@@ -112,6 +114,7 @@ func (b *httpBackend) SetProxmox(c config.Proxmox) error {
 	b.pveMu.Lock()
 	defer b.pveMu.Unlock()
 	b.pve[c.ID], b.pveSecrets[c.ID] = cl, secret
+	delete(b.powerSecrets, c.ID)
 	if powerSecret != "" {
 		b.powerSecrets[c.ID] = powerSecret
 	}
@@ -431,6 +434,8 @@ func (b *httpBackend) FetchNodeStatus(ctx context.Context, pve config.Proxmox, n
 // PVEPower: POST with the separate power token. Fails over across the cluster's URLs only on connection errors,
 // so an action is never sent twice.
 func (b *httpBackend) PVEPower(ctx context.Context, clusterID, path string, data url.Values) (any, error) {
+	b.p.clusterChange.RLock()
+	defer b.p.clusterChange.RUnlock()
 	pve, _ := b.p.ClusterCfg(clusterID)
 	cl, _, secret := b.pveClient(clusterID)
 	if secret == "" || pve.PowerTokenID == "" || cl == nil {

@@ -1546,12 +1546,60 @@ the command says so and the host is added without the token (write the cluster u
 hand-written `proxmox:` entry keeps working and wins on the same id. `tls_server_name` can also be set on
 hand-written entries.
 
+### Moving Proxmox connections into the panel
+
+Run `sudo -u fairy fairy admin import-proxmox` to preview all YAML connections.
+Use the same config path as the service. Run it again with `--apply` to write
+`managed-proxmox.json` and `config.proxmox-migrated.yaml` in the data directory.
+The original file remains active. Existing paired nodes stay separate.
+
+Back up config.yaml. Review the candidate, which replaces the Proxmox block with
+`panel_proxmox: true`. Install it as config.yaml with the original permissions,
+keep fairy.env and the CA files, run `sudo fairy admin config check` and restart
+Fairy. Back up managed-proxmox.json with your panel data. A missing or unreadable
+store stops startup. Restore the original YAML before rolling back the binary.
+
+### Host management
+
+Open **Host management** in the sidebar as an admin. The Proxmox table lists
+panel connections. The agent table includes standalone computers and agents
+attached to nodes. Use **Add host** for pairing, **Edit host** for monitoring
+settings, and **Re-pair** or **Remove** for panel-managed agents.
+
+After the one-time YAML migration, Proxmox edits apply to the live poller.
+**Test** checks read access to every saved endpoint. **Add connection** needs
+an ID, name, HTTPS origins in failover order and a read-only API token. New
+connections use the system trust store. Install your Proxmox CA on the dashboard
+host first if necessary. Existing CA settings are kept. Enter a fresh token for
+a new destination. A connection with a power token cannot add new destinations.
+**Remove** stops monitoring the connection and its guests. It does not change
+Proxmox or uninstall agents. Check node links before removing a connection.
+
+**Move tokens to panel** tests the read token and stores it and any separate
+power token under `<data_dir>/secrets/` in a file with mode 0600. These files
+contain plaintext credentials. Protect them and back them up together with
+`managed-proxmox.json`. The table shows the source of the credentials. No
+secret value is returned to the browser. Edit can rotate the read token.
+Power actions are never tested by sending a power command.
+
+Fairy leaves `fairy.env` alone. Move each connection, run `fairy admin config check`
+and verify polling. Remove a Proxmox variable only after every consumer has
+moved off it. Keep the session and OIDC secrets. Retain the original YAML and
+environment backup for rollback, as builds before this change cannot read panel
+credential references. Do not downgrade without restoring those backups.
+
+**Send message** appears for an online desktop that opts in via its Fairy tray.
+Requires an admin browser session, a control token and enabled controls. This
+plain-text notification needs no extra Pocket ID approval. An accepted message
+is queued for up to 60 seconds. OS settings can suppress it. The audit entry
+records the target and outcome without the message text.
+
 ### Moving config.yaml agents into the panel (`fairy admin import-agents`)
 
 Agents written into `config.yaml` can be moved into the panel's own list, so that they are kept like a host
 added with Add host (`managed-hosts.yaml`, tokens in `secrets/`) and `config.yaml` no longer has to be edited
 for them. It moves the `agents:` entries and the `systems:` entries of their Wake-on-LAN and BMC power-on. It
-does not touch `proxmox:` (clusters stay in config.yaml for now) or anything else.
+does not touch `proxmox:` (use `import-proxmox` separately) or anything else.
 
 What is carried over: name, url, site, group (when it differs from the site), `node`, `links_to`, power control,
 self-update, Wake-on-LAN relay, `power_links`, `power_exclude_from_total`, `ups_powers`, `ups_names`,

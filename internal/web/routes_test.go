@@ -43,6 +43,7 @@ type writeRoute struct {
 }
 
 var matrixRoutes = []writeRoute{
+	{pattern: "POST /api/admin/hosts/{id}/notify", path: "/api/admin/hosts/laptop/notify", body: map[string]any{"message": "Maintenance soon"}, adminOnly: true, killSwitch: true},
 	{pattern: "POST /api/me/active", path: "/api/me/active", pendingOK: true, readToken: true, controlToken: true},
 	{pattern: "DELETE /api/me/pending", path: "/api/me/pending", pendingOK: true, readToken: true, controlToken: true},
 	{pattern: "POST /api/me/step-up", path: "/api/me/step-up", body: map[string]any{"pending_id": "x", "next": "/"}, pendingOK: true},
@@ -250,6 +251,8 @@ func TestRouteAuthMatrix(t *testing.T) {
 			name, _ := e.do("GET", "/api/systems/laptop", nil, "Cookie", admin).body["name"].(string)
 			q := probe{method: method, path: wr.path, body: wr.body, ctype: wr.ctype}
 			switch wr.body {
+			case "PROXMOX":
+				q.body = setupPanelProxmox(t, e)
 			case "POWER":
 				q.body = map[string]any{"action": "shutdown", "delay_s": 10, "confirm": name}
 			case "CONFIRM":

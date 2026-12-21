@@ -440,6 +440,7 @@ async function runPending() {
     if (p.kind === "power" && s) { await refreshCaps(s.id); openPowerDialog(s, p.action); }
     else if (p.kind === "plug") await sockSwitch(p.body?.source, p.body?.socket, p.body?.to);  // asked anew, with the socket as it is now
     else if (p.kind === "request") { const r = await api(p.path, { method: p.method, body: JSON.stringify(p.body) }); flash(r?.message || `${p.label}: done`); }
+    else if (p.kind === "connection") { flash("Sign-in confirmed. Reopen the connection to enter its settings."); loadHostManagement(); }
     else if (p.kind === "upload") flash(`${p.label}: choose the picture again`);  // a file is not kept by the page
   } catch (e) {
     const typed = p.kind === "request" && p.method === "POST" && p.path === "/api/admin/hosts" ? keptAddHost() : null;
@@ -1517,6 +1518,7 @@ const sysLink = (s, cls) => navLink(`#/system/${enc(s.id)}`, `<span class="ico">
 
 function renderNav() {
   let html = navLink("#/", `<span class="ico">${I.overview}</span>`, "Overview");
+  if (state.me?.can_manage_users) html += navLink("#/hosts", `<span class="ico">${I.machine}</span>`, "Host management");
   const un = state.notes.unread;
   html += navLink("#/notifications", `<span class="ico">${I.bell}</span>`, "Notifications", state.notes.active_alerts ? "alarm" : "",
     `<span class="cpu">${un ? `${esc(un)} new` : ""}</span>`);
@@ -1752,7 +1754,7 @@ function pageOverview() {
       "A Proxmox host's VMs and containers are on its page, and under it in the sidebar (the arrow).",
       "A host's threads, memory and system are on its page. With a mouse, point at its name to see them here.",
       "Offline hosts do not add to the CPU and memory totals."]))}
-    ${state.me?.can_manage_users ? `<button class="btn push" type="button" data-act="add-host" ${controlOff() ? `disabled title="${esc(controlWhyNot())}"` : ""}>${I.plus}Add host</button>` : ""}</div>${hostTable(hostGroups)}`;
+    ${state.me?.can_manage_users ? `<a class="btn push" href="#/hosts">Host management</a><button class="btn" type="button" data-act="add-host" ${controlOff() ? `disabled title="${esc(controlWhyNot())}"` : ""}>${I.plus}Add host</button>` : ""}</div>${hostTable(hostGroups)}`;
 }
 
 // ---- polling menu (⋯) and power menu on the detail page
@@ -4387,7 +4389,7 @@ document.addEventListener("click", (e) => {
     typedDialog(`Remove ${h.name} from the panel?`, `The panel stops polling it and deletes its tokens${h.proxmox ? " (and its Proxmox node)" : ""}. The agent keeps running on the machine until you uninstall it there.${wakeNote}`, h.name, "Remove", async (v) => {
       const r = await controlCall({ kind: "request", label: `Remove ${h.name}` }, () => api(path, { method: "DELETE", body: JSON.stringify({ confirm: v }) }));
       if (!r) return;
-      location.hash = "#/"; loadManaged();
+      if (current().page === "hosts") loadHostManagement(); else location.hash = "#/"; loadManaged();
       if (!h.proxmox) { closeModal(); flash(r.message || `${h.name} removed`); return; }
       const m = $("#modal"); // the node's token stays until deleted there: show the one command to do it
       m.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="rm-t"><h3 id="rm-t">${esc(h.name)} removed</h3>
@@ -5099,6 +5101,7 @@ function current() {
   if (m) return { page: "system", id: hashPart(m[1]), tab: m[2] || "overview" };
   if (h.startsWith("#/power")) return { page: "power" };
   if (h.startsWith("#/ups")) return { page: "ups" };
+  if (h === "#/hosts") return { page: "hosts" };
   if (h.startsWith("#/settings")) return { page: "settings" };
   if (h.startsWith("#/sessions")) return { page: "sessions" };
   if (h.startsWith("#/audit")) return { page: "audit" };
@@ -5110,6 +5113,7 @@ function current() {
 }
 const routeKey = (r) => `${r.page}:${r.id || ""}:${r.tab || ""}`;
 function pageHtml(r) {
+  if (r.page === "hosts") return hostManagementPage();
   return r.page === "system" ? pageSystem(r.id, r.tab) : r.page === "power" ? pagePower() : r.page === "ups" ? pageUps()
     : r.page === "settings" ? pageSettings() : r.page === "audit" ? pageAudit() : r.page === "users" ? pageUsers()
     : r.page === "updates" ? pageUpdates() : r.page === "approvals" ? pageApprovals() : r.page === "notifications" ? pageNotifications()
@@ -5136,6 +5140,7 @@ function route() {
   state.menu = null;
   veilReset("a:"); veilReset("u:");  // a page that is opened again shows dots again
   const r = current();
+  if (r.page !== "hosts") { clearTimeout(inventoryTimer); inventory = null; ++inventoryRequest; }
   if (r.page === "system") {
     const s = state.byId[r.id];
     if (hasPowerOnButton(s)) refreshCaps(r.id);
@@ -5146,6 +5151,7 @@ function route() {
   if (r.page === "system" && r.tab === "fans") loadFans(r.id);
   if (r.page === "ups") loadUpsEvents();
   if (r.page === "audit") loadAudit(true);
+  if (r.page === "hosts") loadHostManagement();
   if (r.page === "users") loadAdmin();
   if (r.page === "updates") loadUpdates();
   if (r.page === "approvals") loadApprovals();
@@ -5417,4 +5423,125 @@ async function boot() {
   updTick();
   showPendingResult(state.me.pending_result);  // an action that waited for this sign-in, run by the panel
 }
+
+// Host management. Inventory comes from the admin session, never from a saved browser cache.
+let inventory = null, inventoryRequest = 0, inventoryTimer;
+async function loadHostManagement() {
+  clearTimeout(inventoryTimer);
+  if (!state.me?.can_manage_users || current().page !== "hosts") return;
+  const n = ++inventoryRequest;
+  try {
+    const [pve, agents, hosts] = await Promise.all([
+      api("/api/admin/proxmox"), api("/api/admin/host-management"), api("/api/admin/hosts")
+    ]);
+    if (n !== inventoryRequest || current().page !== "hosts") return;
+    inventory = { ...pve, ...agents, managed: hosts.managed || [] };
+    enr.page = hosts;
+  } catch (e) {
+    if (n !== inventoryRequest) return;
+    inventory = { error: e.message };
+  }
+  render();
+  if (current().page === "hosts") inventoryTimer = setTimeout(loadHostManagement, 15000);
+}
+
+function hostManagementPage() {
+  if (!state.me?.can_manage_users) return '<p class="note">Administrator access required.</p>';
+  const title = `<div class="section-title">Host management<button class="btn push" data-hm="refresh">Refresh</button></div>`;
+  if (!inventory) return title + '<p class="note">Loading inventory...</p>';
+  if (inventory.error) return title + `<p class="error">${esc(inventory.error)}</p>`;
+  const {clusters, agents, managed, enabled} = inventory;
+  const action = (id, op, label, style = "") => `<button type="button" class="btn ${style}" data-hm="${op}" data-id="${esc(id)}">${label}</button>`;
+  return title + `<div class="section-title">Proxmox connections <span class="count">${clusters.length}</span>
+    ${enabled ? action("", "add", "Add connection", "push primary") : ""}</div>
+    ${!enabled ? '<p class="note">Run fairy admin import-proxmox on the dashboard host to migrate YAML connections.</p>' : ""}
+    <div class="panel glass scroll"><table class="table"><thead><tr><th>Connection</th><th>Primary endpoint</th><th>Credentials</th><th>Options</th></tr></thead><tbody>
+    ${clusters.map(p => `<tr data-key="pve-${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="note">${esc(p.id)} &middot; ${p.standalone ? "Standalone" : "Cluster"}</div></td>
+      <td>${esc(p.hosts[0])}${p.hosts.length > 1 ? ` +${p.hosts.length - 1}` : ""}</td>
+      <td>${esc(p.token_source)}${p.power ? '<div class="note">Separate power token</div>' : ""}</td>
+      <td><div class="row-gap">${action(p.id,"edit","Edit")}${action(p.id,"test","Test")}
+      ${p.token_source === "Environment" ? action(p.id,"migrate","Move tokens to panel") : ""}
+      ${action(p.id,"remove","Remove","danger")}</div></td></tr>`).join("") || '<tr><td colspan="4">No panel connections</td></tr>'}
+    </tbody></table></div>
+    <div class="section-title">Agents <span class="count">${agents.length}</span>
+    <button class="btn push primary" data-act="add-host" ${controlOff() ? "disabled" : ""}>${I.plus}Add host</button></div>
+    <div class="panel glass scroll"><table class="table"><thead><tr><th>Host</th><th>Type</th><th>Status</th><th>Agent</th><th>Options</th></tr></thead><tbody>
+    ${agents.map(a => {
+      const h = managed.find(x => x.id === a.id && !x.shadowed);
+      const s = state.byId[a.system];
+      return `<tr data-key="agent-${esc(a.id)}"><td><a href="#/system/${enc(a.system)}">${esc(a.name)}</a><div class="note">${esc(a.id)}</div></td>
+        <td>${a.node || h?.proxmox || s?.kind === "node" ? "Proxmox node" : "Standalone"}<div class="note">${a.managed ? "Panel" : "YAML"}</div></td>
+        <td><span class="dot ${a.online ? "online" : "offline"}"></span> ${a.online ? "Online" : "Offline"}</td><td>${esc(a.version || "-")}</td>
+        <td><div class="row-gap">${s && isHost(s) ? action(a.id,"agent","Edit host") : ""}
+        ${a.notify && !controlOff() ? action(a.id,"notify","Send message") : ""}
+        ${h && !controlOff() ? `<button class="btn" data-act="mh-repair" data-host="${esc(h.id)}">Re-pair</button>
+        <button class="btn danger" data-act="mh-remove" data-host="${esc(h.id)}">Remove</button>` : ""}</div></td></tr>`;
+    }).join("") || '<tr><td colspan="5">No agents</td></tr>'}
+    </tbody></table></div><p class="note">Send message appears when an online desktop accepts notifications in its Fairy tray.</p>`;
+}
+
+function managementDialog(title, fields, submit, send) {
+  const m = $("#modal");
+  m.innerHTML = `<form class="modal-box wide hm-dialog" role="dialog" aria-modal="true" aria-labelledby="hm-title">
+    <h3 id="hm-title">${esc(title)}</h3>${fields}<p class="error" role="alert"></p>
+    <div class="row-gap end"><button class="btn" type="button">Cancel</button><button type="submit" class="btn primary">${esc(submit)}</button></div></form>`;
+  m.hidden = false;
+  const form = m.querySelector("form"), button = form.querySelector('[type="submit"]');
+  form.querySelector("button").onclick = () => closeModal();
+  form.querySelector("input,textarea")?.focus();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const result = await send(new FormData(form));
+      if (result && form.isConnected) {
+        closeModal(); flash(result.message || "Queued for the desktop"); loadHostManagement();
+      }
+    } catch (x) { form.querySelector(".error").textContent = x.message; }
+    finally { button.disabled = false; }
+  };
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-hm]");
+  if (!t || !state.me?.can_manage_users) return;
+  const {hm:op,id} = t.dataset;
+  if (op === "refresh") return loadHostManagement();
+  const a = inventory?.agents?.find(x => x.id === id);
+  if (op === "agent") return a && state.byId[a.system] && openEditHost(state.byId[a.system]);
+  if (op === "notify" && a?.notify) {
+    return managementDialog(`Message ${a.name}`, `<p class="note">${esc(a.id)} &middot; Desktop notifications can appear on a lock screen. Avoid sensitive information.</p>
+      <label>Message <input type="text" name="message" maxlength="240" required autocomplete="off"></label>`,
+      "Send", f => api(`/api/admin/hosts/${enc(id)}/notify`, {method:"POST",body:JSON.stringify({message:f.get("message").trim()})}));
+  }
+  const p = inventory?.clusters?.find(x => x.id === id) || (op === "add" ? {id:"",urls:[],hosts:[]} : null);
+  if (!p) return;
+  const title = {add:"Add Proxmox connection",edit:"Edit Proxmox connection",test:"Test saved endpoints",remove:"Remove connection",migrate:"Move credentials to panel"}[op];
+  if (!title) return;
+  const editing = op === "edit" || op === "add";
+  const urls = p.urls.length === p.hosts.length;
+  const fields = editing ? `
+    ${op === "add" ? '<p><label>Connection ID <input name="id" required maxlength="64"></label> <label>Type <select name="type"><option>Cluster</option><option>Standalone</option></select></label></p>' : ""}
+    <p><label>Cluster name <input name="name" required maxlength="256" value="${esc(p.name)}"></label></p>
+    <p><label>Group <input name="group" value="${esc(p.group)}"></label> <label>Owner <input name="owner" value="${esc(p.owner)}"></label></p>
+    <p><label class="check"><input type="checkbox" name="templates" ${p.templates ? "checked" : ""}> Include templates</label></p>
+    ${urls ? `<p><label>HTTPS endpoints in failover order, one per line<br><textarea name="urls" rows="4" cols="40" required placeholder="https://pve.example:8006">${esc(p.urls.join("\n"))}</textarea></label></p>` : ""}
+    <p class="note">${op === "add" ? "A trusted HTTPS certificate and read-only API token are required." : "Leave both token fields blank to keep the current credential. New destinations require fresh credentials and verified TLS."}</p>
+    <p><label>Read token ID <input name="token" autocomplete="off" placeholder="user@pve!fairy"></label></p>
+    <p><label>New secret <input name="secret" type="password" autocomplete="new-password"></label></p>` :
+    op === "remove" ? `<p>Stops polling these nodes and guests. Nothing is deleted on Proxmox.</p><label>Type ${esc(id)} to remove <input name="confirm" required></label>` :
+    op === "migrate" ? "<p>Test all endpoints and copy the read token and any separate power token to protected panel storage. Keep the environment entry until you verify the change.</p>" :
+    "<p>Check read access on all saved endpoints.</p>";
+  managementDialog(`${title} ${id}`, fields, editing ? "Save" : title, f => {
+    const body = {operation:op, id:f.get("id") || id, revision:p.revision, confirm:f.get("confirm") || ""};
+    if (editing) Object.assign(body, {name:f.get("name"), group:f.get("group") || (p.group == null ? null : ""),
+      owner:f.get("owner") || (p.owner == null ? null : ""), templates:f.has("templates"), standalone:f.get("type")==="Standalone",
+      urls:urls ? f.get("urls").split(/\s+/).filter(Boolean) : undefined, token_id:f.get("token").trim(), secret:f.get("secret")});
+    const path = "/api/admin/proxmox";
+    // The browser's resume cache must never contain a token.
+    return controlCall({kind:"connection", label: `${title} ${body.id}`, method:"PUT", path},
+      () => api(path, {method:"PUT",body:JSON.stringify(body)}));
+  });
+});
 boot();

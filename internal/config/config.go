@@ -83,8 +83,10 @@ type Proxmox struct {
 
 	// Managed is set for a node added in the panel (Add host, managed-hosts.yaml): its token secret comes from
 	// the panel's state folder (TokenSecret) instead of an environment variable. Never read from config.yaml.
-	Managed     bool   `yaml:"-" json:"-"`
-	TokenSecret string `yaml:"-" json:"-"`
+	Managed         bool   `yaml:"-" json:"-"`
+	PowerSecret     string `yaml:"-" json:"-"`
+	PanelCredential string `yaml:"-" json:",omitempty"`
+	TokenSecret     string `yaml:"-" json:"-"`
 }
 
 // Prefix is the id prefix that keeps system ids unique across clusters ("" for the legacy single cluster).
@@ -417,6 +419,7 @@ type Panel struct {
 	EnableDocs         bool             `yaml:"enable_docs"`
 	OIDC               OIDC             `yaml:"oidc"`
 	Proxmox            ProxmoxList      `yaml:"proxmox"`
+	PanelProxmox       bool             `yaml:"panel_proxmox"`
 	Agents             []Agent          `yaml:"agents"`
 	Systems            []SystemOverride `yaml:"systems"`
 	PowerSources       []map[string]any `yaml:"power_sources"`
@@ -553,6 +556,17 @@ func Parse(data []byte) (*Panel, error) {
 	// A power source of a type that is no longer read (tuya) is taken out here, the one place every command
 	// loads the file through, and named by Ignored: it must never stop the panel from starting.
 	c.PowerSources, c.ignored = power.DropRemoved(c.PowerSources)
+	if c.PanelProxmox {
+		if len(c.Proxmox) > 0 {
+			return nil, errors.New("choose either proxmox or panel_proxmox")
+		}
+		c.applyDefaults()
+		var err error
+		c.Proxmox, err = ReadProxmox(c.DataDir)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
