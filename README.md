@@ -2165,7 +2165,7 @@ work is refused by build 17 when it starts, so run `sudo fairy admin config chec
    node it worked out by itself: nothing to do when it is the right one.
 
 Nothing has to be done on the agents: every agent build 13 worked with works with this panel. **Add host**
-and **Re-pair** now install Fairy-agent v0.11.0 (build 23). Four things need a newer agent on the machine
+and **Re-pair** now install Fairy-agent v0.11.1-0.20261221194159-fe11832e9faa (build 27). Four things need a newer agent on the machine
 that does them. Reading a plug through Home Assistant needs v0.8.0 or newer
 ([Plugs through Home Assistant](#plugs-through-home-assistant)), and v0.9.0 for the plug's volts, amperes
 and kWh. A machine with its own check of approvals switched on is taken into a run of "Update unpowered
