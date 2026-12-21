@@ -3166,57 +3166,6 @@ function rtSync() {
   if ($("#rt-foot")) $("#rt-foot").innerHTML = rtFoot(rt.d, rt.draft);
   $("#rt-save").disabled = rt.busy || !plan.lines.length || Object.keys(plan.problems).length > 0;
 }
-document.addEventListener("click", async (event) => {
-  if (!event.target.closest('[data-act="pve-settings"]')) return;
-  const m = $("#modal"), path = "/api/admin/proxmox";
-  m.innerHTML = `<form class="modal-box" role="dialog" aria-modal="true" aria-labelledby="pv-title">
-    <h3 id="pv-title">Proxmox connections</h3>
-    <div id="pv-fields">Loading…</div><div class="error" role="alert"></div>
-    <div class="row-gap end"><button type="button" class="btn">Close</button>
-    <button class="btn primary" type="submit" disabled>Save</button></div></form>`;
-  m.hidden = false;
-  const form = m.querySelector("form"), fields = $("#pv-fields"), save = form.querySelector('[type="submit"]');
-  const error = form.querySelector(".error");
-  form.querySelector("button").onclick = () => closeModal();
-  try {
-    const {clusters} = await api(path);
-    if (!form.isConnected) return;
-    if (!clusters.length) {
-      fields.textContent = "Run fairy admin import-proxmox on the panel host to preview migration. Paired standalone nodes stay in Edit host.";
-      return;
-    }
-    fields.innerHTML = `<label>Connection <select id="pv-id">${clusters.map(p => `<option>${esc(p.id)}</option>`).join("")}</select></label>
-      <div id="pv-edit"></div><p class="note">Restart Fairy after saving to apply changes. Tokens and trusted endpoints stay unchanged.</p>`;
-    const picker = $("#pv-id");
-    const selected = () => clusters[picker.selectedIndex];
-    picker.onchange = () => {
-      const p = selected();
-      error.textContent = "";
-      $("#pv-edit").innerHTML = ["name","group","owner"].map((k,i) =>
-        `<p><label>${["Cluster name","Group","Owner"][i]} <input name="${k}" maxlength="256" value="${esc(p[k])}" ${i ? "" : "required"}></label></p>`).join("") +
-        `<p><label>First endpoint <select name="preferred">${p.hosts.map(h => `<option>${esc(h)}</option>`).join("")}</select></label></p>
-        <p><label><input type="checkbox" name="templates" ${p.templates ? "checked" : ""}> Include templates</label></p>`;
-    };
-    picker.onchange();
-    save.disabled = false;
-    form.onsubmit = async e => {
-      e.preventDefault();
-      if (save.disabled) return;
-      const p = selected(), f = form.elements;
-      const optional = key => f[key].value.trim() || (p[key] === null ? null : "");
-      const body = {id:p.id, revision:p.revision, name:f.namedItem("name").value.trim(),
-        group:optional("group"), owner:optional("owner"), preferred:f.preferred.selectedIndex, templates:f.templates.checked};
-      save.disabled = true;
-      try {
-        const result = await controlCall({kind:"request", label:"Edit Proxmox", method:"PUT", path, body},
-          () => api(path, {method:"PUT", body:JSON.stringify(body)}));
-        if (result && form.isConnected) { closeModal(); flash(result.message); }
-      } catch (x) { error.textContent = x.message; }
-      finally { save.disabled = false; }
-    };
-  } catch (x) { fields.textContent = ""; error.textContent = x.message; }
-});
-
 async function openRunTimings() {
   const m = $("#modal");
   const me = ++rt.seq;
@@ -5468,4 +5417,59 @@ async function boot() {
   updTick();
   showPendingResult(state.me.pending_result);  // an action that waited for this sign-in, run by the panel
 }
+
+// Proxmox connections (admins only)
+document.addEventListener("click", async (event) => {
+  if (!event.target.closest('[data-act="pve-settings"]')) return;
+  const m = $("#modal"), path = "/api/admin/proxmox";
+  m.innerHTML = `<form class="modal-box" role="dialog" aria-modal="true" aria-labelledby="pv-title">
+    <h3 id="pv-title">Proxmox connections</h3>
+    <div id="pv-fields">Loading…</div><div class="error" role="alert"></div>
+    <div class="row-gap end"><button type="button" class="btn">Close</button>
+    <button class="btn primary" type="submit" disabled>Save</button></div></form>`;
+  m.hidden = false;
+  const form = m.querySelector("form"), fields = $("#pv-fields"), save = form.querySelector('[type="submit"]');
+  const error = form.querySelector(".error");
+  form.querySelector("button").onclick = () => closeModal();
+  try {
+    const {clusters} = await api(path);
+    if (!form.isConnected) return;
+    if (!clusters.length) {
+      fields.textContent = "Run fairy admin import-proxmox on the panel host to preview migration. Paired standalone nodes stay in Edit host.";
+      return;
+    }
+    fields.innerHTML = `<label>Connection <select id="pv-id">${clusters.map(p => `<option>${esc(p.id)}</option>`).join("")}</select></label>
+      <div id="pv-edit"></div><p class="note">Restart Fairy after saving to apply changes. Tokens and trusted endpoints stay unchanged.</p>`;
+    const picker = $("#pv-id");
+    const selected = () => clusters[picker.selectedIndex];
+    picker.onchange = () => {
+      const p = selected();
+      error.textContent = "";
+      $("#pv-edit").innerHTML = ["name","group","owner"].map((k,i) =>
+        `<p><label>${esc(["Cluster name","Group","Owner"][i])} <input name="${esc(k)}" maxlength="256" value="${esc(p[k])}"></label></p>`).join("") +
+        `<p><label>First endpoint <select name="preferred">${p.hosts.map(h => `<option>${esc(h)}</option>`).join("")}</select></label></p>
+        <p><label class="check"><input type="checkbox" name="templates"> Include templates</label></p>`;
+      form.elements.namedItem("name").required = true;
+      form.elements.templates.checked = p.templates;
+    };
+    picker.onchange();
+    save.disabled = false;
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (save.disabled) return;
+      const p = selected(), f = form.elements;
+      const optional = key => f[key].value.trim() || (p[key] === null ? null : "");
+      const body = {id:p.id, revision:p.revision, name:f.namedItem("name").value.trim(),
+        group:optional("group"), owner:optional("owner"), preferred:f.preferred.selectedIndex, templates:f.templates.checked};
+      save.disabled = true;
+      try {
+        const result = await controlCall({kind:"request", label: `Edit Proxmox connection ${p.id}`, method:"PUT", path, body},
+          () => api(path, {method:"PUT", body:JSON.stringify(body)}));
+        if (result && form.isConnected) { closeModal(); flash(result.message); }
+      } catch (x) { error.textContent = x.message; }
+      finally { save.disabled = false; }
+    };
+  } catch (x) { fields.textContent = ""; error.textContent = x.message; }
+});
+
 boot();
