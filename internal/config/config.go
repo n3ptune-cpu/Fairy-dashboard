@@ -83,8 +83,10 @@ type Proxmox struct {
 
 	// Managed is set for a node added in the panel (Add host, managed-hosts.yaml): its token secret comes from
 	// the panel's state folder (TokenSecret) instead of an environment variable. Never read from config.yaml.
-	Managed     bool   `yaml:"-" json:"-"`
-	TokenSecret string `yaml:"-" json:"-"`
+	Managed         bool   `yaml:"-" json:"-"`
+	PowerSecret     string `yaml:"-" json:"-"`
+	PanelCredential string `yaml:"-" json:",omitempty"`
+	TokenSecret     string `yaml:"-" json:"-"`
 }
 
 // Prefix is the id prefix that keeps system ids unique across clusters ("" for the legacy single cluster).

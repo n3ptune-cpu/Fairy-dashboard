@@ -74,8 +74,9 @@ type Poller struct {
 	idsMu sync.Mutex
 	// clustersMu guards clusters and Cfg.Proxmox (Proxmox nodes added / removed in the panel). Never held while
 	// taking another lock.
-	clustersMu sync.RWMutex
-	present    map[string]bool
+	clusterChange sync.RWMutex
+	clustersMu    sync.RWMutex
+	present       map[string]bool
 	// decided: agent id -> the id of the node the configuration gives it (nodeLinks), for linkOfLocked. Set by
 	// relink; an agent that is not in it is not decided.
 	decided atomic.Pointer[map[string]string]
@@ -262,6 +263,7 @@ func (p *Poller) buildJobs() {
 
 // proxmoxJob polls one Proxmox cluster (or standalone node).
 func (p *Poller) proxmoxJob(c config.Proxmox) *scheduler.Job {
+	c = config.Proxmox{ID: c.ID} // Resolve current credentials at poll time.
 	return &scheduler.Job{Key: "proxmox:" + c.ID, DefaultS: p.Cfg.Intervals.Proxmox, TimeoutCap: p.Cfg.RequestTimeout,
 		Fn: func(ctx context.Context, t time.Duration) float64 { p.pollProxmox(ctx, c, t); return 0 },
 		Systems: func() []string {
@@ -395,6 +397,11 @@ type ProxmoxSetter interface {
 // AddProxmox starts polling a Proxmox node added in the panel (Add host), without a restart. The caller has
 // validated it (managed.Check).
 func (p *Poller) AddProxmox(c config.Proxmox) error {
+	p.clusterChange.Lock()
+	defer p.clusterChange.Unlock()
+	return p.addCluster(c)
+}
+func (p *Poller) addCluster(c config.Proxmox) error {
 	p.clustersMu.Lock()
 	if _, dup := p.clusters[c.ID]; dup {
 		p.clustersMu.Unlock()
@@ -420,9 +427,14 @@ func (p *Poller) AddProxmox(c config.Proxmox) error {
 
 // RemoveProxmox stops polling a Proxmox node added in the panel and forgets its node and guests.
 func (p *Poller) RemoveProxmox(id string) {
+	p.clusterChange.Lock()
+	defer p.clusterChange.Unlock()
+	p.removeCluster(id, true)
+}
+func (p *Poller) removeCluster(id string, paired bool) {
 	p.clustersMu.Lock()
 	c, ok := p.clusters[id]
-	if !ok || !c.Managed {
+	if !ok || c.Managed != paired {
 		p.clustersMu.Unlock()
 		return
 	}

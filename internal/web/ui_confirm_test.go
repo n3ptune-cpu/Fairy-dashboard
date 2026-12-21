@@ -16,7 +16,7 @@ import (
 // the place in app.js where the page puts that action into words. A new route that asks to confirm fails
 // TestConfirmDialogSaysEveryActionInPlainWords until its words are written and listed here.
 var confirmLabels = map[string][]string{
-	"PUT /api/admin/proxmox":                     {"label: `Edit Proxmox connection ${p.id}`"},
+	"PUT /api/admin/proxmox":                     {"label: `${title} ${body.id}`"},
 	"POST /api/systems/{id}/wake-update/keep-on": {"const label = keep ? `Keep ${t.dataset.name} on` : \"Confirm the update and the shutdown of the machines the run woke\";"},
 	"POST /api/me/sessions/revoke":               {"sessCall(`Sign out ${t.dataset.label}`, t.dataset.scope === \"all\" ? \"/api/admin/sessions/revoke\" : \"/api/me/sessions/revoke\""},
 	"POST /api/me/sessions/revoke-others":        {`sessCall("Sign out everywhere else", "/api/me/sessions/revoke-others")`},

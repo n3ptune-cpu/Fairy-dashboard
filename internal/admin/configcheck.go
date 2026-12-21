@@ -32,6 +32,9 @@ func secretEnvs(cfg *config.Panel) []secretEnv {
 		}
 	}
 	for _, p := range cfg.Proxmox {
+		if p.PanelCredential != "" {
+			continue
+		} // ReadProxmox validates the protected file.
 		e := p.TokenSecretEnv
 		if e == "" {
 			e = "FAIRY_PROXMOX_TOKEN_SECRET"
@@ -59,6 +62,11 @@ func (c *cli) configCheck() int {
 		return 1
 	}
 	notes = append(notes, fmt.Sprintf("config %s: valid", c.cfgPath))
+	for _, p := range cfg.Proxmox {
+		if p.PanelCredential != "" {
+			notes = append(notes, fmt.Sprintf("proxmox %s: panel credentials loaded", p.ID))
+		}
+	}
 	if p := config.SessionSecretProblem(os.Getenv("FAIRY_SESSION_SECRET")); p != "" {
 		// too short, the example value or one character repeated: `fairy serve` does not start with it
 		problems = append(problems, "FAIRY_SESSION_SECRET: "+p)

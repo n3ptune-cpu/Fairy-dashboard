@@ -47,3 +47,29 @@ func TestPanelProxmoxEdit(t *testing.T) {
 		t.Fatal(list, err)
 	}
 }
+
+func TestPanelProxmoxDestinationsAndRemove(t *testing.T) {
+	e := setup(t)
+	body := setupPanelProxmox(t, e)
+	cookie := e.cookie(controller(), 0)
+	put := func() resp {
+		return e.do("PUT", clusterPath, body, "Cookie", cookie, "X-Requested-With", "fairy", "Content-Type", "application/json")
+	}
+	body["urls"] = []string{"https://different"}
+	body["preferred"] = 0
+	if r := put(); r.code != 422 {
+		t.Fatalf("redirected existing credential: %d", r.code)
+	}
+	body["operation"] = "remove"
+	if r := put(); r.code != 422 {
+		t.Fatalf("missing typed ID: %d", r.code)
+	}
+	body["confirm"] = "lab"
+	if r := put(); r.code != 200 {
+		t.Fatalf("remove: %d %s", r.code, r.raw)
+	}
+	list, err := config.ReadProxmox(e.s.Cfg.DataDir)
+	if err != nil || len(list) != 0 {
+		t.Fatal("did not persist removal", err)
+	}
+}

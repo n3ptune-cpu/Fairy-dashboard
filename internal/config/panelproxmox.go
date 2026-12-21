@@ -15,7 +15,7 @@ func proxmoxPath(dir string) string { return filepath.Join(dir, "managed-proxmox
 func decodeClusters(d statefile.Data) (ProxmoxList, error) {
 	var entries ProxmoxList
 	b, err := json.Marshal(d["clusters"])
-	if err != nil || json.Unmarshal(b, &entries) != nil || len(entries) == 0 {
+	if err != nil || json.Unmarshal(b, &entries) != nil || entries == nil {
 		return nil, errors.New("managed-proxmox.json missing or invalid")
 	}
 	return entries, nil
@@ -26,7 +26,24 @@ func ReadProxmox(dir string) (ProxmoxList, error) {
 	if err != nil {
 		return nil, err
 	}
-	return decodeClusters(d)
+	list, err := decodeClusters(d)
+	if err != nil {
+		return nil, err
+	}
+	for i, p := range list {
+		if p.PanelCredential != "" {
+			if p.TokenSecretEnv != "" || p.PowerTokenSecretEnv != "" {
+				return nil, errors.New("mixed environment and panel credential sources")
+			}
+			secret, e := readClusterSecret(dir, p.PanelCredential)
+			if e != nil {
+				return nil, e
+			}
+			list[i].TokenSecret = secret.Read
+			list[i].PowerSecret = secret.Power
+		}
+	}
+	return list, nil
 }
 
 // An empty expected list means first import. Enrollment's separate records
@@ -35,11 +52,11 @@ func SaveProxmox(dir string, expected, next ProxmoxList) error {
 	p := Panel{Proxmox: next}
 	var errs problems
 	p.validateProxmox(&errs)
-	if len(next) == 0 || len(errs) > 0 {
+	if next == nil || len(errs) > 0 {
 		return errors.New("invalid Proxmox settings")
 	}
 	for _, entry := range next {
-		if entry.Managed || entry.TokenSecret != "" {
+		if entry.Managed || (entry.TokenSecret != "" && entry.PanelCredential == "") {
 			return errors.New("cannot import paired nodes")
 		}
 	}
@@ -53,7 +70,12 @@ func SaveProxmox(dir string, expected, next ProxmoxList) error {
 			if err != nil {
 				return err
 			}
-			if !reflect.DeepEqual(old, expected) {
+			compare := append(ProxmoxList{}, expected...)
+			for i := range compare {
+				compare[i].TokenSecret = ""
+				compare[i].PowerSecret = ""
+			}
+			if !reflect.DeepEqual(old, compare) {
 				return ErrProxmoxChanged
 			}
 		}
