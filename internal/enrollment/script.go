@@ -38,9 +38,9 @@ import (
 // AgentModule is the Fairy-agent version in go.mod; AgentRelease is its GitHub release (tag build-<run>, VERSION
 // "<run>-<short commit>"). Bump both together (a test compares AgentModule with go.mod).
 const (
-	AgentModule         = "v0.11.0"
-	AgentReleaseTag     = "build-23"
-	AgentReleaseVersion = "23-b18316f"
+	AgentModule         = "v0.11.1-0.20261221194159-fe11832e9faa"
+	AgentReleaseTag     = "build-27"
+	AgentReleaseVersion = "27-fe11832"
 )
 
 // Installer file names in a Fairy-agent release.
