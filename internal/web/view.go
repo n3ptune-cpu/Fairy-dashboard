@@ -192,6 +192,14 @@ func (v *view) powerVisible(st model.PowerSourceState) bool {
 // changed reports whether anything was removed.
 func (v *view) clean(x model.System) (model.System, bool) {
 	changed := false
+	if x.GuestGPUAgentID != "" && !v.vis[x.GuestGPUAgentID] {
+		x.GPUs = []model.Gpu{}
+		changed = true
+	}
+	if x.ProxmoxGuestID != "" && !v.vis[x.ProxmoxGuestID] {
+		x.ProxmoxGuestID = ""
+		changed = true
+	}
 	if (x.Parent != nil || x.ParentID != nil) && (x.Kind == "qemu" || x.Kind == "lxc") {
 		seen := false
 		for _, n := range v.snap {

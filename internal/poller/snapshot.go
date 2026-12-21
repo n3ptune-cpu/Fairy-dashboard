@@ -264,7 +264,7 @@ func (p *Poller) buildSnapshot() []model.System {
 	// agent now keeps its own row.
 	reps := p.reportsLocked()
 	clock, _ := p.now()
-	rowOf := map[string]string{} // node id -> the agent its row belongs to
+	rowOf := map[string]string{} // Proxmox row id -> its first linked agent
 	for _, a := range p.Agents() {
 		link := p.linkOfLocked(a)
 		if _, taken := rowOf[link]; !taken && link != "" {
@@ -284,6 +284,18 @@ func (p *Poller) buildSnapshot() []model.System {
 		}
 		node, okN := systems[link]
 		agent, okA := systems[a.ID]
+		if okN && okA && (node.Kind == "qemu" || node.Kind == "lxc") {
+			// Keep guest power and lifecycle actions on Proxmox. The agent adds only
+			// its own GPU readings, which a Proxmox host's API cannot attribute to a guest.
+			agent.ProxmoxGuestID = node.ID
+			systems[a.ID] = agent
+			if rowOf[link] == a.ID && node.Status == "online" && agent.Status == "online" {
+				node.GPUs = agent.GPUs
+				node.GuestGPUAgentID = agent.ID
+				systems[node.ID] = node
+			}
+			continue
+		}
 		if !okN || !okA || node.Kind != "node" || rowOf[link] != a.ID {
 			continue
 		}
@@ -389,6 +401,10 @@ func mergeAgentIntoNode(node, agent model.System) model.System {
 		node.Approval = agent.Approval
 	}
 	node.ProcessesAvailable, node.FanControl = agent.ProcessesAvailable, agent.FanControl
+	if agent.Status == "online" {
+		node.DesktopNotifyAgent = agent.DesktopNotifyAgent
+		node.DesktopLockAgent = agent.DesktopLockAgent
+	}
 	if node.DWServiceURL == nil {
 		node.DWServiceURL = agent.DWServiceURL
 	}

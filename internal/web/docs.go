@@ -13,6 +13,11 @@ import (
 // browser session).
 var apiDoc = []struct{ method, path, summary string }{
 	{"GET", "/api/admin/host-management", "Agent inventory with desktop notification availability (admin sessions only)"},
+	{"POST", "/api/admin/hosts/{id}/lock", "Queue a desktop session lock. Requires an admin session, CSRF, local tray consent and a fresh passkey approval checked by the agent."},
+	{"GET", "/api/systems/{id}/platform-profile", "Show the Linux power and firmware thermal profiles"},
+	{"POST", "/api/systems/{id}/platform-profile", "Switch Linux platform profile using a fresh passkey approval"},
+	{"GET", "/api/systems/{id}/fan-minimum", "Read the requested Windows Fan Control minimums by group"},
+	{"POST", "/api/systems/{id}/fan-minimum", "Approve and request a five-minute fan minimum. Set percent to 0 to clear it."},
 	{"POST", "/api/admin/hosts/{id}/notify", "Queue one plain-text desktop message on a locally opted-in agent. Admin session, CSRF and control token required. 202 means queued."},
 	{"GET", "/api/me", "Current user, their role (admin | viewer | pending) and the sites they see. `shown_as`: how the panel names this person to everybody (the account's user name, the claim preferred_username; `(address hidden)` or `(name hidden)` while the account has none). `name` and `email` are the caller's own"},
 	{"GET", "/api/audit", "Audit log, newest first (admins only). Query: q (a part of a user name, an account id, a token, a source, or of the address or name an entry was written with), action, host, before, limit. Every entry is as it was written (`actor`: the account's e-mail address, marked when it is not verified; `sub`; `username` when the account had a user name then) plus `who`: the user name the panel names the person by. `private`: the e-mail addresses and names of the known accounts, which the Audit page draws as dots until they are clicked; it is for an admin in a browser, and an API token gets an empty list. The Users page and this log are the only answers that carry another account's address or name"},

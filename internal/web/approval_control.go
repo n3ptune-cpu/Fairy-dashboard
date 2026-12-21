@@ -280,6 +280,13 @@ func requestWords(r api.ApprovalRequest) string {
 		return "update of its agent"
 	case api.ApprovePower:
 		return fmt.Sprintf("%s in %d s", *r.Action, *r.DelayS)
+	case api.ApprovePlatformProfile:
+		return "switch its thermal profile to " + *r.Mode
+	case api.ApproveFanFloor:
+		if *r.Percent == 0 {
+			return "clear the " + *r.Source + " fan minimum"
+		}
+		return fmt.Sprintf("set the %s fan minimum to %d%% for five minutes", *r.Source, *r.Percent)
 	case api.ApproveFanMode:
 		return "fan mode " + *r.Mode
 	case api.ApproveFanSet:
@@ -288,6 +295,8 @@ func requestWords(r api.ApprovalRequest) string {
 		return fmt.Sprintf("ticket of a run: switch itself off %d s after it is armed (notice %d s) unless confirmed", *r.WaitS, *r.NoticeS)
 	case api.ApproveRunGo:
 		return "confirmation of a run: " + runGoWords(*r.To, *r.ShutdownDelayS, *r.WithinS)
+	case api.ApproveDesktopLock:
+		return "lock its desktop session"
 	case api.ApproveUninstall:
 		return "uninstall of its agent (its services are removed; config and tokens stay)"
 	case api.ApproveSocketSet:
@@ -400,6 +409,12 @@ func (c *reqCtx) notNeeded(t approvalTarget, reason string) error {
 			reason = "no reason"
 		}
 		return apierr.New(409, t.name+" answered that switching a socket needs no approval ("+textsafe.Clip(reason, 40)+"), which no machine says: a socket is switched only with a passkey approval. Nothing was sent.")
+	case t.req.Verb == api.ApproveDesktopLock:
+		return apierr.New(409, t.name+" requires a passkey approval to lock its desktop.")
+	case t.req.Verb == api.ApprovePlatformProfile:
+		return apierr.New(409, t.name+" requires a passkey for thermal profile changes.")
+	case t.req.Verb == api.ApproveFanFloor:
+		return apierr.New(409, t.name+" requires a passkey for fan minimum changes.")
 	case t.req.Verb == api.ApproveUninstall:
 		// The same for an uninstall: a machine without the check refuses it (approval_off), and none says
 		// "needs none" for it.

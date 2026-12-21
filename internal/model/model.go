@@ -239,6 +239,7 @@ type System struct {
 	Temps              []Temperature   `json:"temps"`
 	Fans               []Fan           `json:"fans"`
 	Voltages           []Voltage       `json:"voltages"`
+	GuestGPUAgentID    string          `json:"-"` // agent that supplied a linked guest's GPU readings
 	GPUs               []Gpu           `json:"gpus"`
 	PowerW             *float64        `json:"power_w"`
 	ComponentPower     *ComponentPower `json:"component_power"`
@@ -265,7 +266,12 @@ type System struct {
 	SleepNote *string `json:"sleep_note,omitempty"`
 	// Uninstall: the host's agent offers "Uninstall agent" (its features.uninstall: uninstall.enabled in its own
 	// config.yaml, Fairy-agent 0.11.0). The menu item shows only then; the machine still decides.
-	Uninstall bool `json:"uninstall,omitempty"`
+	Uninstall          bool   `json:"uninstall,omitempty"`
+	ProxmoxGuestID     string `json:"proxmox_guest_id,omitempty"`
+	PlatformProfile    bool   `json:"platform_profile,omitempty"`
+	FanFloor           bool   `json:"fan_floor,omitempty"`
+	DesktopNotifyAgent string `json:"desktop_notify_agent,omitempty"`
+	DesktopLockAgent   string `json:"desktop_lock_agent,omitempty"`
 	// Helper is the Windows agent's elevated helper (nil: Linux, or an agent older than v0.5.0).
 	Helper *Helper `json:"helper,omitempty"`
 	// Approval is the machine's own check of passkey approvals (nil: an agent from before it, or none).

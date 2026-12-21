@@ -44,13 +44,16 @@ func (c *reqCtx) checkCSRF(u *model.User) error {
 // ones that only a passkey can confirm (Turn on, the switching of a plug's socket).
 // They need a browser session, which then goes through the step-up like everything else.
 var sessionOnlyControl = map[string]bool{
-	"POST /api/admin/hosts/{id}/notify":   true,
-	"POST /api/systems/{id}/helper/stop":  true,
-	"POST /api/systems/{id}/helper/start": true,
-	"POST /api/admin/hosts":               true,
-	"POST /api/admin/hosts/{id}/repair":   true,
-	"DELETE /api/admin/hosts/{id}":        true,
-	"DELETE /api/admin/enrollments/{id}":  true,
+	"POST /api/systems/{id}/platform-profile": true,
+	"POST /api/systems/{id}/fan-minimum":      true,
+	"POST /api/admin/hosts/{id}/lock":         true,
+	"POST /api/admin/hosts/{id}/notify":       true,
+	"POST /api/systems/{id}/helper/stop":      true,
+	"POST /api/systems/{id}/helper/start":     true,
+	"POST /api/admin/hosts":                   true,
+	"POST /api/admin/hosts/{id}/repair":       true,
+	"DELETE /api/admin/hosts/{id}":            true,
+	"DELETE /api/admin/enrollments/{id}":      true,
 	// Uninstalling a machine's agent takes the panel's way to the machine away: a passkey, so a person.
 	"POST /api/systems/{id}/uninstall": true,
 	// "Update unpowered hosts": a run works for many minutes after the one request that starts it, and

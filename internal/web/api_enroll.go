@@ -54,8 +54,9 @@ func (s *Server) enrollHooks() enrollment.Hooks {
 			}
 			return nil
 		},
-		Remove:   s.unpoll,
-		NameFree: s.addHostNameFree,
+		Remove:      s.unpoll,
+		NameFree:    s.addHostNameFree,
+		GuestExists: s.enrollmentGuestExists,
 		// Add host starts clean: what "Edit host" still keeps under the new host's id (its own entry, and changes
 		// about its rows kept with other agents) was made for another machine. Remove takes it out already; this
 		// is for what is there all the same (a host taken out of config.yaml, a state.json from a backup). It is
@@ -176,6 +177,7 @@ type hostsPage struct {
 	PanelVia     string `json:"panel_address_via,omitempty"`
 	// AgentRelease is the Fairy-agent release the command installs (tag; the version once checked).
 	AgentRelease string                  `json:"agent_release"`
+	Guests       []guestChoice           `json:"guests"`
 	Nodes        []nodeChoice            `json:"nodes"`
 	Relays       []idName                `json:"relays"`
 	BMCRelays    []idName                `json:"bmc_relays"` // agents with a control token (BMC power-on relays)
@@ -188,6 +190,27 @@ type hostsPage struct {
 	// OutsideTailscale: enroll.allow_non_tailscale is on, so the dialog must not say that the machine has to be
 	// in the Tailscale network (the test build's config has it on).
 	OutsideTailscale bool `json:"outside_tailscale"`
+}
+
+type guestChoice struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Node    string `json:"node"`
+	Cluster string `json:"cluster"`
+	VMID    int    `json:"vmid"`
+}
+
+func (s *Server) enrollmentGuestExists(id string) bool {
+	if s.Poller.NamesTwo(id) {
+		return false
+	}
+	for _, x := range s.Poller.Snapshot() {
+		if x.ID == id && (x.Kind == "qemu" || x.Kind == "lxc") {
+			return true
+		}
+	}
+	return false
 }
 
 type nodeChoice struct {
@@ -286,7 +309,7 @@ func (s *Server) hostsPage(c *reqCtx) error {
 	if _, err := c.requireAdmin("Add host"); err != nil {
 		return err
 	}
-	p := hostsPage{PanelAddress: s.Enroll.PanelAddr, PanelSource: s.Enroll.PanelSource, PanelVia: s.Enroll.PanelVia, AgentRelease: s.Enroll.ReleaseLabel(), Nodes: []nodeChoice{}, Relays: []idName{}, BMCRelays: []idName{},
+	p := hostsPage{PanelAddress: s.Enroll.PanelAddr, PanelSource: s.Enroll.PanelSource, PanelVia: s.Enroll.PanelVia, AgentRelease: s.Enroll.ReleaseLabel(), Nodes: []nodeChoice{}, Guests: []guestChoice{}, Relays: []idName{}, BMCRelays: []idName{},
 		Sites: []string{}, Managed: []managedRow{}, Enrollments: s.Enroll.List(), OutsideTailscale: s.Cfg.Enroll.AllowNonTailscale}
 	for _, x := range s.Poller.Snapshot() {
 		if x.Kind == "node" {
@@ -301,6 +324,10 @@ func (s *Server) hostsPage(c *reqCtx) error {
 				n.Shown = x.Name
 			}
 			p.Nodes = append(p.Nodes, n)
+		}
+		if (x.Kind == "qemu" || x.Kind == "lxc") && !s.Poller.NamesTwo(x.ID) {
+			p.Guests = append(p.Guests, guestChoice{ID: x.ID, Name: x.Name, Kind: x.Kind,
+				Node: model.Deref(x.Parent), Cluster: model.Deref(x.Cluster), VMID: model.Deref(x.VMID)})
 		}
 	}
 	for _, a := range s.Poller.Agents() {
@@ -371,7 +398,7 @@ func (s *Server) hostAdd(c *reqCtx) error {
 	// out: the join code's answers, and "Added ... by" on the host's page.)
 	cr, err := s.Enroll.Create(c.r.Context(), req, nil, actorOf(u), s.nodeSystemID)
 	params := map[string]any{"name": req.Name, "os": req.OS, "site": req.Site, "node": req.Node, "options": req.Options,
-		"wol_macs": len(req.WolMACs)}
+		"wol_macs": len(req.WolMACs), "guest_id": req.GuestID}
 	if err != nil {
 		c.audit(u, "host.add", managed.IDFor(req.Name), params, "refused: "+err.Error())
 		return enrollErr(err)

@@ -62,6 +62,7 @@ type Request struct {
 	Site    string          `json:"site"`
 	OS      string          `json:"os"` // linux | windows
 	Options managed.Options `json:"options"`
+	GuestID string          `json:"guest_id"`
 	Node    string          `json:"node"` // optional: the Proxmox node it runs on (node:)
 	// ProxmoxNew: the machine is a standalone Proxmox VE node the panel does not poll yet; the command makes it
 	// hand over a read-only API token at pairing (install.sh --proxmox, Fairy-agent v0.4.2).
@@ -163,6 +164,8 @@ type Hooks struct {
 	// text as the reason. It is asked before the join code is made, and again when the machine has paired,
 	// before anything is stored: a host can be renamed in between.
 	NameFree func(h managed.Host) error
+	// GuestExists checks that a guest id names an unambiguous Proxmox guest.
+	GuestExists func(id string) bool
 	// Online reports whether the host answered its last poll (and the error if not).
 	Online func(id string) (bool, string)
 	// Event is told about results (audit log, notifications): kind is paired, online, failed, expired, cancelled.
@@ -278,6 +281,15 @@ func (m *Manager) hostEntry(req Request, existing *managed.Host, nodeSystemID fu
 	}
 	h := managed.Host{ID: id, Name: req.Name, URL: "http://" + net.JoinHostPort(addr, "9101"), Site: req.Site, OS: req.OS,
 		Options: o, ProxmoxWanted: req.ProxmoxNew}
+	if guest := strings.TrimSpace(req.GuestID); guest != "" {
+		if req.ProxmoxNew || strings.TrimSpace(req.Node) != "" {
+			return managed.Host{}, invalid("choose a Proxmox node or a guest, not both")
+		}
+		if guest == id || m.Hooks.GuestExists == nil || !m.Hooks.GuestExists(guest) {
+			return managed.Host{}, invalid("choose a Proxmox VM or container from the list")
+		}
+		h.GuestID = guest
+	}
 	if n := strings.TrimSpace(req.Node); n != "" {
 		h.Node = n
 		h.SystemID = nodeSystemID(n)

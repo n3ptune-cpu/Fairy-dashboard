@@ -1685,7 +1685,10 @@ document.addEventListener("click", async (e) => {
 // ---- end of the run's strip
 
 const watts = (s) => s.power_w ?? linkedPower(s.id).watts;
-const gpuAvg = (s) => ((s.gpus || []).length ? s.gpus.reduce((a, g) => a + (g.util_percent || 0), 0) / s.gpus.length : null);
+const gpuAvg = (s) => {
+  const values = (s.gpus || []).map(g => g.util_percent).filter(Number.isFinite);
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+};
 
 // One line per host, and under the name, small, the machine's model when it is known (only the model: threads,
 // memory, the system and the agent's version are on the host's own page, and here in the name's tooltip).
@@ -1702,7 +1705,7 @@ function hostRow(s) {
     <td class="col-kind"><span class="note">${esc(s.kind === "node" ? "Proxmox" : s.owner || s.group || "–")}</span></td>
     <td class="col-cpu" data-l="CPU">${s.status === "paused" ? '<span class="note">paused</span>' : live(s) ? mini("cpu", s.cpu_percent) : `<span class="note">${s.asleep ? "asleep (from panel)" : `${esc(s.status)}${s.error ? ` · ${esc(s.error)}` : ""}`}</span>`}</td>
     <td class="col-ram" data-l="RAM">${live(s) && s.status !== "paused" ? mini("mem", pct(s.mem_used, s.mem_total)) : ""}</td>
-    <td class="col-gpu" data-l="GPU">${live(s) && s.status !== "paused" && gpus.length ? mini("gpu", gpuAvg(s)) + (gpus.length > 1 ? `<span class="note gpu-n" title="${gpus.length} GPUs: the bar is their average">×${gpus.length}</span>` : "") : ""}</td>
+    <td class="col-gpu" data-l="GPU">${live(s) && s.status !== "paused" && gpus.length ? (gpuAvg(s) == null ? '<span class="note">No reading</span>' : mini("gpu", gpuAvg(s))) + (gpus.length > 1 ? `<span class="note gpu-n" title="${gpus.length} GPUs: the bar is their average">×${gpus.length}</span>` : "") : ""}</td>
     <td class="num">${w != null ? `<b class="value pwr">${fmtW(w)}</b>` : '<span class="note">–</span>'}</td></tr>`;
 }
 // In a panel narrower than the six columns need (a narrow window, a phone) every host is two lines instead: name
@@ -1711,18 +1714,23 @@ const hostTable = (groups) => `<div class="panel glass scroll hosts-panel"><tabl
   <th>CPU</th><th>RAM</th><th class="col-gpu">GPU</th><th class="num">Wall power</th></tr></thead><tbody>${groups.map(([title, rows]) =>
   (title ? `<tr class="group" data-key="g-${esc(title)}"><td colspan="6">${esc(title)}</td></tr>` : "") + rows.map(hostRow).join("")).join("")}</tbody></table></div>`;
 
-function guestRow(s, showNode = true) {
+function guestRow(s, showNode = true, showGPU = false) {
   return `<tr class="row guest ${live(s) && s.status !== "paused" ? "" : "dim"}" data-key="${esc(s.id)}" data-href="#/system/${enc(s.id)}"><td class="namecell"><a href="#/system/${enc(s.id)}"><span class="dot ${cssName(s.status)}"></span>${esc(s.name)}</a></td>
     <td><span class="chip ${cssName(s.kind)}">${esc(kindLabel(s))}</span> <span class="note">#${esc(s.vmid)}</span></td>
     ${showNode ? `<td class="col-kind"><span class="note">${esc(s.parent)}</span></td>` : ""}
     <td>${s.status === "paused" ? '<span class="note">paused</span>' : live(s) ? mini("cpu", s.cpu_percent) : `<span class="note">${esc(s.status)}</span>`}</td>
     <td>${live(s) && s.status !== "paused" ? mini("mem", pct(s.mem_used, s.mem_total)) : ""}</td>
     <td class="col-disk">${live(s) && s.status !== "paused" && s.disk_total ? mini("disk", pct(s.disk_used, s.disk_total)) : ""}</td>
+    ${showGPU ? `<td class="col-gpu" data-l="GPU">${live(s) && gpuAvg(s) != null ? mini("gpu", gpuAvg(s)) : ""}</td>` : ""}
     <td class="num">${live(s) ? `<span class="note">${fmtUptime(s.uptime_s)}</span>` : ""}</td></tr>`;
 }
-const guestTable = (groups, showNode = true) => `<div class="panel glass scroll"><table class="table guests"><thead><tr><th>Guest</th><th>Type</th>
-  ${showNode ? '<th class="col-kind">Node</th>' : ""}<th>CPU</th><th>RAM</th><th class="col-disk">Disk</th><th class="num">Uptime</th></tr></thead><tbody>${groups.map(([title, rows]) =>
-  (title ? `<tr class="group" data-key="g-${esc(title)}"><td colspan="7">${esc(title)}</td></tr>` : "") + rows.map((r) => guestRow(r, showNode)).join("")).join("")}</tbody></table></div>`;
+const guestTable = (groups, showNode = true) => {
+  const showGPU = groups.some(([, rows]) => rows.some(r => r.gpus?.length));
+  const columns = 6 + Number(showNode) + Number(showGPU);
+  return `<div class="panel glass scroll"><table class="table guests"><thead><tr><th>Guest</th><th>Type</th>
+  ${showNode ? '<th class="col-kind">Node</th>' : ""}<th>CPU</th><th>RAM</th><th class="col-disk">Disk</th>${showGPU ? '<th class="col-gpu">GPU</th>' : ""}<th class="num">Uptime</th></tr></thead><tbody>${groups.map(([title, rows]) =>
+  (title ? `<tr class="group" data-key="g-${esc(title)}"><td colspan="${columns}">${esc(title)}</td></tr>` : "") + rows.map((r) => guestRow(r, showNode, showGPU)).join("")).join("")}</tbody></table></div>`;
+};
 
 // One line instead of a list: the alarms that still hold (host offline, too hot, UPS on battery...) are on the
 // Notifications page.
@@ -1775,7 +1783,7 @@ function pollMenu(s) {
     "Default is the rate from config.yaml."];
   return `<div class="menu poll" role="menu"><div class="menu-title">Polling rate${infoBtn("poll-menu", "Polling rate", infoList(more))}</div>
     ${POLL_CHOICES.map(([v, label]) => `<button class="menu-item ${String(cur) === String(v) ? "on" : ""}" data-act="poll" data-v="${v}" ${why ? `disabled title="${esc(why)}"` : ""}>${label}${v === "default" ? '<span class="note">config</span>' : ""}</button>`).join("")}
-    ${modelNameMenu(s)}${editHostMenu(s)}${wakeUpdateMenu(s)}${uninstallMenu(s)}</div>`;
+    ${modelNameMenu(s)}${editHostMenu(s)}${wakeUpdateMenu(s)}${fanMinimumMenu(s)}${platformProfileMenu(s)}${desktopActionsMenu(s)}${uninstallMenu(s)}</div>`;
 }
 const POWER_LABEL = table({ shutdown: "Shut down", reboot: "Reboot", sleep: "Sleep", cancel: "Cancel pending", start: "Start", stop: "Stop (hard)", wake: "Power on (Wake-on-LAN)", bmc_on: "Power on (via BMC)" });
 function powerMenu(s) {
@@ -1821,11 +1829,21 @@ function pageSystem(id, tab) {
     <div class="dh-meta"><span class="chip">${esc(kindLabel(s))}</span>${s.kind === "node" && !s.cluster ? '<span class="chip">Proxmox</span>' : ""}
       ${upsChips(s)}${(s.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}${s.kind === "agent" && !s.platform && !upd.bySys[s.id]?.version ? "" : verChip(s.id)}</div>
     <div class="sub">${esc(sub)}${s.updated_at ? ` · <span class="note">updated <span data-ago="${esc(s.updated_at)}">${ago(s.updated_at)}</span></span>` : ""}</div></div>
+    ${proxmoxDependency(s)}
     ${s.power_pending ? pendingStrip(s, why) : ""}${approvalStrip(s)}
     <nav class="tabs">${tabs.map(([k, label]) => `<a href="#/system/${enc(id)}${k === "overview" ? "" : "/" + k}" class="${k === tab ? "active" : ""}">${label}</a>`).join("")}</nav>`;
   if (tab === "processes") return head + '<div id="tab-body" data-keep><div class="empty">Loading processes…</div></div>';
   if (tab === "fans") return head + '<div id="tab-body" data-keep><div class="empty">Loading fan status…</div></div>';
   return head + systemOverview(s);
+}
+
+function proxmoxDependency(s) {
+  const guest = state.byId[s.proxmox_guest_id];
+  const node = (guest || s).parent_id && state.byId[(guest || s).parent_id];
+  const systemLink = x => `<a href="#/system/${enc(x.id)}">${esc(x.name)}</a>`;
+  if (guest) return `<p class="note">Runs in ${systemLink(guest)}${node ? ` on ${systemLink(node)}` : ""}</p>`;
+  if ((s.kind === "qemu" || s.kind === "lxc") && node) return `<p class="note">Proxmox host ${systemLink(node)}</p>`;
+  return "";
 }
 
 function wakeBlock(s) {
@@ -4167,6 +4185,7 @@ async function openAddHost(typed = null, problem = "") {
       <label class="mfield"><span>${d.outside_tailscale === true ? "Name" : "Name in Tailscale"} <b>*</b></span><input class="input" id="ah-name" required maxlength="63" autocomplete="off" spellcheck="false" placeholder="e.g. agent-1"></label>
       <label class="mfield"><span>System</span><select class="select" id="ah-os"><option value="windows">Windows</option><option value="linux">Linux</option></select></label>
       <label class="mfield"><span>Site</span><select class="select" id="ah-site"><option value="">No site (admins only)</option>${d.sites.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>
+      <label class="mfield"><span>Proxmox VM or container</span><select class="select" id="ah-guest"><option value="">None</option>${(d.guests || []).map(g => `<option value="${esc(g.id)}">${esc(g.name)} (${g.kind === "qemu" ? "VM" : "CT"} #${esc(g.vmid)}${[g.cluster, g.node].some(Boolean) ? ` &middot; ${esc([g.cluster, g.node].filter(Boolean).join(" / "))}` : ""})</option>`).join("")}</select></label>
       <label class="mfield"><span>Is it a Proxmox node?</span><select class="select" id="ah-node"><option value="">No</option><option value="__new__" title="The command makes the panel a read-only Proxmox API token on the node (standalone nodes)">Yes: a new node</option>${d.nodes.map((n) => `<option value="${esc(n.name)}">Yes: ${esc(n.name)}${n.cluster ? ` (${esc(n.cluster)})` : ""}, already in the panel${n.shown ? ` as ${esc(n.shown)}` : ""}</option>`).join("")}</select></label>
       <label class="mfield full"><span>Address <span class="note">optional: only if the panel cannot reach the name (${d.outside_tailscale === true ? "its IP address" : "Tailscale IP"} or full name)</span></span><input class="input" id="ah-addr" maxlength="253" autocomplete="off" spellcheck="false" placeholder="100.x.y.z"></label>
     </div>
@@ -4193,13 +4212,14 @@ async function openAddHost(typed = null, problem = "") {
   };
   os.onchange = syncOs; syncOs();
   m.querySelector('[data-opt="ups"]').onchange = (e) => ($("#ah-ups-row").hidden = !e.target.checked);
-  $("#ah-node").onchange = (e) => { if (e.target.value) os.value = "linux"; syncOs(); };
+  $("#ah-node").onchange = (e) => { if (e.target.value) { os.value = "linux"; $("#ah-guest").value = ""; } syncOs(); };
+  $("#ah-guest").onchange = (e) => { if (e.target.value) $("#ah-node").value = ""; };
   $("#ah-cancel").onclick = closeModal;
   if (typed) {  // values go in as properties, and a choice only if the list still has it
     const text = (v) => (typeof v === "string" ? v : "");
     const pick = (sel, v) => { if ([...sel.options].some((o) => o.value === text(v))) sel.value = text(v); };
     $("#ah-name").value = text(typed.name); $("#ah-addr").value = text(typed.address);
-    pick(os, typed.os); pick($("#ah-site"), typed.site); pick($("#ah-node"), typed.proxmox_new === true ? "__new__" : typed.node);
+    pick(os, typed.os); pick($("#ah-site"), typed.site); pick($("#ah-node"), typed.proxmox_new === true ? "__new__" : typed.node); pick($("#ah-guest"), typed.guest_id);
     m.querySelectorAll("[data-opt]").forEach((x) => (x.checked = typed.options?.[x.dataset.opt] === true));
     $("#ah-ups").value = text(typed.options?.ups_name); $("#ah-ups-row").hidden = typed.options?.ups !== true;
     $("#ah-macs").value = Array.isArray(typed.wol_macs) ? typed.wol_macs.filter((x) => typeof x === "string").join(" ") : "";
@@ -4214,7 +4234,7 @@ async function openAddHost(typed = null, problem = "") {
     m.querySelectorAll("[data-opt]").forEach((x) => (opts[x.dataset.opt] = x.checked && !x.disabled));
     if (opts.ups) opts.ups_name = $("#ah-ups").value.trim();
     const body = { name: $("#ah-name").value.trim(), address: $("#ah-addr").value.trim(), os: os.value, site: $("#ah-site").value,
-      node: $("#ah-node").value === "__new__" ? "" : $("#ah-node").value, proxmox_new: $("#ah-node").value === "__new__", options: opts, wol_macs: $("#ah-macs").value.split(/[\s,;]+/).filter(Boolean), wol_relay: $("#ah-relay").value,
+      guest_id: $("#ah-guest").value, node: $("#ah-node").value === "__new__" ? "" : $("#ah-node").value, proxmox_new: $("#ah-node").value === "__new__", options: opts, wol_macs: $("#ah-macs").value.split(/[\s,;]+/).filter(Boolean), wol_relay: $("#ah-relay").value,
       bmc_relay: $("#ah-bmc-relay").value, bmc_target: $("#ah-bmc-target").value.trim() };
     $("#ah-go").disabled = true;
     try {
@@ -5447,38 +5467,145 @@ async function loadHostManagement() {
 
 function hostManagementPage() {
   if (!state.me?.can_manage_users) return '<p class="note">Administrator access required.</p>';
-  const title = `<div class="section-title">Host management<button class="btn push" data-hm="refresh">Refresh</button></div>`;
-  if (!inventory) return title + '<p class="note">Loading inventory...</p>';
+  const title = `<header class="hm-heading"><h1>Host management</h1><button class="btn" data-hm="refresh">Refresh</button></header>`;
+  if (!inventory) return title + '<p class="note" role="status">Loading hosts and connections...</p>';
   if (inventory.error) return title + `<p class="error">${esc(inventory.error)}</p>`;
   const {clusters, agents, managed, enabled} = inventory;
   const action = (id, op, label, style = "") => `<button type="button" class="btn ${style}" data-hm="${op}" data-id="${esc(id)}">${label}</button>`;
-  return title + `<div class="section-title">Proxmox connections <span class="count">${clusters.length}</span>
-    ${enabled ? action("", "add", "Add connection", "push primary") : ""}</div>
+  return title + `<div class="hm-overview"><section aria-labelledby="hm-connections"><header class="hm-heading"><div><h2 id="hm-connections">Proxmox connections</h2><p>${clusters.length} configured</p></div>
+    ${enabled ? action("", "add", "Add connection", "primary") : ""}</header>
     ${!enabled ? '<p class="note">Run fairy admin import-proxmox on the dashboard host to migrate YAML connections.</p>' : ""}
-    <div class="panel glass scroll"><table class="table"><thead><tr><th>Connection</th><th>Primary endpoint</th><th>Credentials</th><th>Options</th></tr></thead><tbody>
+    <div class="panel glass scroll hm-table" role="region" aria-labelledby="hm-connections" tabindex="0"><table class="table"><thead><tr><th scope="col">Connection</th><th scope="col">Primary endpoint</th><th scope="col">Credentials</th><th scope="col">Actions</th></tr></thead><tbody>
     ${clusters.map(p => `<tr data-key="pve-${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="note">${esc(p.id)} &middot; ${p.standalone ? "Standalone" : "Cluster"}</div></td>
-      <td>${esc(p.hosts[0])}${p.hosts.length > 1 ? ` +${p.hosts.length - 1}` : ""}</td>
+      <td class="hm-endpoint">${esc(p.hosts[0] || "?")}${p.hosts.length > 1 ? `<small>+${p.hosts.length - 1} more</small>` : ""}</td>
       <td>${esc(p.token_source)}${p.power ? '<div class="note">Separate power token</div>' : ""}</td>
-      <td><div class="row-gap">${action(p.id,"edit","Edit")}${action(p.id,"test","Test")}
+      <td><div class="hm-actions">${action(p.id,"edit","Edit")}${action(p.id,"test","Test")}
       ${p.token_source === "Environment" ? action(p.id,"migrate","Move tokens to panel") : ""}
-      ${action(p.id,"remove","Remove","danger")}</div></td></tr>`).join("") || '<tr><td colspan="4">No panel connections</td></tr>'}
+      ${action(p.id,"remove","Remove","danger")}</div></td></tr>`).join("") || '<tr><td colspan="4">No Proxmox connections in the panel.</td></tr>'}
     </tbody></table></div>
-    <div class="section-title">Agents <span class="count">${agents.length}</span>
-    <button class="btn push primary" data-act="add-host" ${controlOff() ? "disabled" : ""}>${I.plus}Add host</button></div>
-    <div class="panel glass scroll"><table class="table"><thead><tr><th>Host</th><th>Type</th><th>Status</th><th>Agent</th><th>Options</th></tr></thead><tbody>
+    </section><section aria-labelledby="hm-agents"><header class="hm-heading"><div><h2 id="hm-agents">Agents</h2><p>${agents.filter(a => a.online).length} of ${agents.length} online</p></div>
+    <button class="btn primary" data-act="add-host" ${controlOff() ? "disabled" : ""}>${I.plus}Add host</button></header>
+    <div class="panel glass scroll hm-table" role="region" aria-labelledby="hm-agents" tabindex="0"><table class="table"><thead><tr><th scope="col">Host</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Version</th><th scope="col">Actions</th></tr></thead><tbody>
     ${agents.map(a => {
       const h = managed.find(x => x.id === a.id && !x.shadowed);
       const s = state.byId[a.system];
       return `<tr data-key="agent-${esc(a.id)}"><td><a href="#/system/${enc(a.system)}">${esc(a.name)}</a><div class="note">${esc(a.id)}</div></td>
-        <td>${a.node || h?.proxmox || s?.kind === "node" ? "Proxmox node" : "Standalone"}<div class="note">${a.managed ? "Panel" : "YAML"}</div></td>
-        <td><span class="dot ${a.online ? "online" : "offline"}"></span> ${a.online ? "Online" : "Offline"}</td><td>${esc(a.version || "-")}</td>
-        <td><div class="row-gap">${s && isHost(s) ? action(a.id,"agent","Edit host") : ""}
+        <td>${s?.proxmox_guest_id ? "Proxmox guest" : a.node || h?.proxmox || s?.kind === "node" ? "Proxmox node" : "Standalone"}<div class="note">${a.managed ? "Panel" : "YAML"}</div></td>
+        <td><span class="hm-status"><span aria-hidden="true" class="dot ${a.online ? "online" : "offline"}"></span>${a.online ? "Online" : "Offline"}</span></td><td>${esc(a.version || "-")}</td>
+        <td><div class="hm-actions">${s && isHost(s) ? action(a.id,"agent","Edit host") : ""}
         ${a.notify && !controlOff() ? action(a.id,"notify","Send message") : ""}
+        ${a.lock && !controlOff() ? action(a.id,"lock","Lock desktop") : ""}
         ${h && !controlOff() ? `<button class="btn" data-act="mh-repair" data-host="${esc(h.id)}">Re-pair</button>
         <button class="btn danger" data-act="mh-remove" data-host="${esc(h.id)}">Remove</button>` : ""}</div></td></tr>`;
     }).join("") || '<tr><td colspan="5">No agents</td></tr>'}
-    </tbody></table></div><p class="note">Send message appears when an online desktop accepts notifications in its Fairy tray.</p>`;
+    </tbody></table></div><p class="note">Send message appears when an online desktop accepts notifications in its Fairy tray.</p></section></div>`;
 }
+
+function platformProfileMenu(s) {
+  if (s.status !== "online" || !s.platform_profile || !state.me?.can_manage_users) return "";
+  const why = controlWhyNot();
+  return `<div class="menu-sep"></div><button class="menu-item" type="button" data-act="platform-profile" ${why ? `disabled title="${esc(why)}"` : ""}>Thermal profile</button>`;
+}
+
+document.addEventListener("click", async e => {
+  const button = e.target.closest('[data-act="platform-profile"]');
+  if (!button || button.disabled || !state.me?.can_manage_users || controlOff()) return;
+  const s = state.byId[current().id];
+  if (!s?.platform_profile) return;
+  const path = `/api/systems/${enc(s.id)}/platform-profile`;
+  const label = `Change thermal profile on ${s.name}`;
+  const names = {"power-saver":"Low power", balanced:"Balanced", performance:"Performance", "low-power":"Low power"};
+  state.menu = null;
+  render();
+  try {
+    const data = await api(path);
+    if (current().id !== s.id) return;
+    if (!data.active || !data.choices.length) return flash("The Linux power-profile service is unavailable.", true);
+    managementDialog(label, `<p class="note">The firmware manages fan speed. Current firmware profile: ${esc(names[data.firmware] || data.firmware || "Unavailable")}.</p>
+      <label>Thermal profile <select name="mode" required>
+      ${data.choices.map(mode => `<option value="${esc(mode)}" ${mode === data.active ? "selected" : ""}>${esc(names[mode])}</option>`).join("")}</select></label>`,
+      "Apply", form => {
+        const mode = form.get("mode");
+        if (mode === data.active) return {message:"This profile is already active"};
+        const body = {mode};
+        return controlCall({kind:"request",label,method:"POST",path,body}, () => api(path,{method:"POST",body:JSON.stringify(body)}));
+      });
+  } catch (x) { flash(x.message, true); }
+});
+
+function fanMinimumMenu(s) {
+  if (s.kind !== "agent" || s.status !== "online" || !s.fan_floor || !state.me?.can_manage_users) return "";
+  const why = controlWhyNot();
+  return `<div class="menu-sep"></div><button class="menu-item" type="button" data-act="fan-minimum" ${why ? `disabled title="${esc(why)}"` : ""}>Fan minimums</button>`;
+}
+
+document.addEventListener("click", async e => {
+  const button = e.target.closest('[data-act="fan-minimum"]');
+  if (!button || button.disabled || !state.me?.can_manage_users || controlOff()) return;
+  const s = state.byId[current().id];
+  if (!s?.fan_floor) return;
+  const path = `/api/systems/${enc(s.id)}/fan-minimum`;
+  state.menu = null;
+  render();
+  try {
+    const data = await api(path);
+    if (current().id !== s.id) return;
+    if (!data.channels.length) return flash("No fan groups are enabled on this PC.", true);
+    const groupName = {cpu:"CPU",gpu:"GPU",case:"Case"};
+    managementDialog(`Fan minimums on ${s.name}`, `
+      <p class="note">Fan Control can run faster when its local curve calls for it. The minimum clears after five minutes. Set 0% to clear it now.</p>
+      <label>Fan group <select name="channel">${data.channels.map(row => `<option value="${esc(row.channel)}">${esc(groupName[row.channel])} ? ${row.percent ? `${row.percent}% requested` : "Automatic"}</option>`).join("")}</select></label>
+      <label>Minimum speed <input name="percent" type="number" min="0" max="100" step="1" value="${data.channels[0].percent}" required></label>`,
+      "Apply", form => {
+        const channel = form.get("channel");
+        const percent = Number(form.get("percent"));
+        const body = {channel, percent};
+        const label = `Set ${groupName[channel]} fan minimum on ${s.name}`;
+        return controlCall({kind:"request", label, method:"POST", path, body}, () => api(path, {method:"POST", body:JSON.stringify(body)}));
+      });
+    const form = $("#modal form");
+    form.elements.channel.onchange = () => {
+      form.elements.percent.value = data.channels.find(row => row.channel === form.elements.channel.value)?.percent ?? 0;
+    };
+  } catch (x) { flash(x.message, true); }
+});
+
+function desktopActionsMenu(s) {
+  if (s.status !== "online" || !state.me?.can_manage_users || !(s.desktop_notify_agent || s.desktop_lock_agent)) return "";
+  const why = controlWhyNot();
+  const unavailable = why ? `disabled title="${esc(why)}"` : "";
+  return `<div class="menu-sep"></div>
+    ${s.desktop_notify_agent ? `<button class="menu-item" type="button" data-act="desktop-notify" ${unavailable}>Send message</button>` : ""}
+    ${s.desktop_lock_agent ? `<button class="menu-item" type="button" data-act="desktop-lock" ${unavailable}>Lock desktop<span class="note">passkey</span></button>` : ""}`;
+}
+
+function openDesktopLock(id, name) {
+  const path = `/api/admin/hosts/${enc(id)}/lock`;
+  const label = `Lock desktop on ${name}`;
+  return managementDialog(label, '<p>The signed-in user will need to unlock this desktop locally. Confirm with your passkey.</p>', "Lock desktop",
+    () => controlCall({kind:"request", label, method:"POST", path, body:{}},
+      () => api(path, {method:"POST", body:"{}"})));
+}
+
+function openDesktopMessage(id, name) {
+  return managementDialog(`Message ${name}`, `<p class="note">Messages can appear on the lock screen. Avoid sensitive information.</p>
+    <label>Message <input type="text" name="message" maxlength="240" required autocomplete="off"></label>`,
+    "Send", f => api(`/api/admin/hosts/${enc(id)}/notify`, {method:"POST",body:JSON.stringify({message:f.get("message").trim()})}));
+}
+
+document.addEventListener("click", e => {
+  const button = e.target.closest('[data-act="desktop-notify"], [data-act="desktop-lock"]');
+  if (!button || button.disabled || !state.me?.can_manage_users || controlOff()) return;
+  const s = state.byId[current().id];
+  if (s?.status !== "online") return;
+  const lock = button.dataset.act === "desktop-lock";
+  const agent = lock ? s.desktop_lock_agent : s.desktop_notify_agent;
+  if (!agent) return;
+  state.menu = null;
+  render();
+  if (lock) openDesktopLock(agent, s.name);
+  else openDesktopMessage(agent, s.name);
+});
 
 function managementDialog(title, fields, submit, send) {
   const m = $("#modal");
@@ -5510,11 +5637,8 @@ document.addEventListener("click", e => {
   if (op === "refresh") return loadHostManagement();
   const a = inventory?.agents?.find(x => x.id === id);
   if (op === "agent") return a && state.byId[a.system] && openEditHost(state.byId[a.system]);
-  if (op === "notify" && a?.notify) {
-    return managementDialog(`Message ${a.name}`, `<p class="note">${esc(a.id)} &middot; Desktop notifications can appear on a lock screen. Avoid sensitive information.</p>
-      <label>Message <input type="text" name="message" maxlength="240" required autocomplete="off"></label>`,
-      "Send", f => api(`/api/admin/hosts/${enc(id)}/notify`, {method:"POST",body:JSON.stringify({message:f.get("message").trim()})}));
-  }
+  if (op === "notify" && a?.notify) return openDesktopMessage(id, a.name);
+  if (op === "lock" && a?.lock) return openDesktopLock(id, a.name);
   const p = inventory?.clusters?.find(x => x.id === id) || (op === "add" ? {id:"",urls:[],hosts:[]} : null);
   if (!p) return;
   const title = {add:"Add Proxmox connection",edit:"Edit Proxmox connection",test:"Test saved endpoints",remove:"Remove connection",migrate:"Move credentials to panel"}[op];

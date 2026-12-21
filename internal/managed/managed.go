@@ -45,12 +45,13 @@ func (o Options) Control() bool { return o.PowerControl || o.SelfUpdate || o.Wol
 
 // Host is one managed host (no secrets).
 type Host struct {
-	ID   string `yaml:"id" json:"id"`
-	Name string `yaml:"name" json:"name"`
-	URL  string `yaml:"url" json:"url"`
-	Site string `yaml:"site,omitempty" json:"site"`
-	OS   string `yaml:"os" json:"os"` // linux | windows
-	Node string `yaml:"node,omitempty" json:"node"`
+	ID      string `yaml:"id" json:"id"`
+	Name    string `yaml:"name" json:"name"`
+	URL     string `yaml:"url" json:"url"`
+	Site    string `yaml:"site,omitempty" json:"site"`
+	OS      string `yaml:"os" json:"os"` // linux | windows
+	Node    string `yaml:"node,omitempty" json:"node"`
+	GuestID string `yaml:"guest_id,omitempty" json:"guest_id,omitempty"` // Proxmox guest this agent runs in
 	// SystemID is the id the host shows as: its own id, or the Proxmox node's it is attached to (node:).
 	SystemID string      `yaml:"system_id,omitempty" json:"system_id"`
 	Options  Options     `yaml:"options" json:"options"`
@@ -144,6 +145,9 @@ func (h Host) Agent(sec Secret) config.Agent {
 	}
 	if h.LinksTo != "" && h.Proxmox == nil && !h.lostNode() {
 		a.LinksTo = h.LinksTo
+	}
+	if h.GuestID != "" && h.Proxmox == nil && h.Node == "" && !h.ProxmoxWanted && a.LinksTo == "" {
+		a.LinksTo = h.GuestID
 	}
 	a.DWServiceURL, a.VerifyTLS, a.HomeAssistantSystem = h.DWServiceURL, h.VerifyTLS, h.HomeAssistantSystem
 	a.PowerLinks, a.SocketLinks, a.UPSNames = maps.Clone(h.PowerLinks), maps.Clone(h.SocketLinks), maps.Clone(h.UPSNames)

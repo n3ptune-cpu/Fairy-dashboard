@@ -372,6 +372,7 @@ func (p *Poller) helperSeenLocked(id string, s model.System, now time.Time) map[
 // AgentInfo is what the Updates page shows about an agent, from its last good /metrics answer.
 type AgentInfo struct {
 	DesktopNotifications bool
+	DesktopLock          bool
 	Version              string         // agent_version
 	SelfUpdate           map[string]any // the agent's self_update block (nil: off or an older agent)
 	Enabled              bool           // features.self_update
@@ -605,6 +606,7 @@ func agentInfoOf(payload jsonx.M, now time.Time) AgentInfo {
 	}
 	if f, ok := payload["features"].(map[string]any); ok {
 		info.DesktopNotifications, _ = f["desktop_notifications"].(bool)
+		info.DesktopLock, _ = f["desktop_lock"].(bool)
 		info.Enabled, _ = f["self_update"].(bool)
 	}
 	return info

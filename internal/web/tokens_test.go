@@ -105,7 +105,10 @@ func TestSignInOnlyActionsAreRealRoutes(t *testing.T) {
 	if !sessionOnlyControl["POST /api/admin/hosts/{id}/notify"] {
 		t.Fatal("desktop notifications must require a signed-in session")
 	}
-	if len(sessionOnlyControl) != 16 {
+	if !sessionOnlyControl["POST /api/admin/hosts/{id}/lock"] {
+		t.Fatal("remote desktop locking must require a signed-in session")
+	}
+	if len(sessionOnlyControl) != 19 {
 		t.Fatal("the list changed: update this test and the docs", len(sessionOnlyControl))
 	}
 	for pat := range sessionOnlyControl {
