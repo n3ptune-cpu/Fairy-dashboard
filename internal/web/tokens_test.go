@@ -101,8 +101,11 @@ func TestSignInOnlyActionsAreRealRoutes(t *testing.T) {
 	e := setup(t)
 	// 10th: switching on a machine's own check of approvals (it needs a passkey); 11th: accepting its new machine
 	// id; 12th and 13th: a run's second confirmation (a passkey) and Keep on for a machine a run armed; 15th:
-	// uninstalling a machine's agent (a passkey)
-	if len(sessionOnlyControl) != 15 {
+	// uninstalling a machine's agent (a passkey). The 16th sends a desktop notification.
+	if !sessionOnlyControl["POST /api/admin/hosts/{id}/notify"] {
+		t.Fatal("desktop notifications must require a signed-in session")
+	}
+	if len(sessionOnlyControl) != 16 {
 		t.Fatal("the list changed: update this test and the docs", len(sessionOnlyControl))
 	}
 	for pat := range sessionOnlyControl {
