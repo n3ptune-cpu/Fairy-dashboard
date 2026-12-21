@@ -40,6 +40,8 @@ func (s *Server) apiRoutes(m *http.ServeMux) {
 	s.adminRoutes()
 	s.updateRoutes()
 	s.wakeUpdateRoutes()
+	s.mux.HandleFunc("GET /api/admin/proxmox", s.h(s.proxmoxGet))
+	s.mux.HandleFunc("PUT /api/admin/proxmox", s.h(s.proxmoxPut))
 	s.runTimingsRoutes() // "Run timings" (api_runtimings.go)
 	s.approvalRoutes()
 	s.enrollRoutes()

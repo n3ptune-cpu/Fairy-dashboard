@@ -250,6 +250,8 @@ func TestRouteAuthMatrix(t *testing.T) {
 			name, _ := e.do("GET", "/api/systems/laptop", nil, "Cookie", admin).body["name"].(string)
 			q := probe{method: method, path: wr.path, body: wr.body, ctype: wr.ctype}
 			switch wr.body {
+			case "PROXMOX":
+				q.body = setupPanelProxmox(t, e)
 			case "POWER":
 				q.body = map[string]any{"action": "shutdown", "delay_s": 10, "confirm": name}
 			case "CONFIRM":

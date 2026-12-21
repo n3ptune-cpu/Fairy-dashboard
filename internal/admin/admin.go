@@ -42,6 +42,7 @@ usage: fairy admin [--config FILE] [--env-file FILE] <command> ...
   control disable [--reason TEXT]
   control enable
   host <system-id> power-control disable|enable
+  import-proxmox [--apply]
   import-agents [--apply] [--windows ID,ID] [--only ID,ID] [--out FILE]
       Move the agents: entries of config.yaml (with their Wake-on-LAN / BMC power-on systems: entries) into the
       panel's own list, tokens copied from the environment into secrets/. Dry run unless --apply. Run it as
@@ -124,6 +125,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		code, err = c.control(rest[1:])
 	case "host":
 		code, err = c.host(rest[1:])
+	case "import-proxmox":
+		code, err = c.importProxmox(rest[1:])
 	case "import-agents":
 		code, err = c.importAgents(rest[1:])
 	case "poll":

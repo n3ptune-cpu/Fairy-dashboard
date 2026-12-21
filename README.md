@@ -1546,12 +1546,33 @@ the command says so and the host is added without the token (write the cluster u
 hand-written `proxmox:` entry keeps working and wins on the same id. `tls_server_name` can also be set on
 hand-written entries.
 
+### Moving Proxmox connections into the panel
+
+Run `sudo -u fairy fairy admin import-proxmox` to preview all YAML connections.
+Use the same config path as the service. Run it again with `--apply` to write
+`managed-proxmox.json` and `config.proxmox-migrated.yaml` in the data directory.
+The original file remains active. Existing paired nodes stay separate.
+
+Back up config.yaml. Review the candidate, which replaces the Proxmox block with
+`panel_proxmox: true`. Install it as config.yaml with the original permissions,
+keep fairy.env and the CA files, run `sudo fairy admin config check` and restart
+Fairy. Back up managed-proxmox.json with your panel data. A missing or unreadable
+store stops startup. Restore the original YAML before rolling back the binary.
+
+Admins can open **Proxmox** beside **Add host** to change the cluster name,
+group, owner, template visibility and preferred failover endpoint. Restart Fairy
+to use saved changes. The editor keeps IDs, prefixes, site, token references,
+TLS settings and power permissions intact. Only imported endpoints can receive
+the existing credentials. To replace the endpoint list, stop Fairy, restore the
+original YAML, move the store and candidate to a backup location, update the YAML
+and repeat the import. Reapply any panel edits made since the original import.
+
 ### Moving config.yaml agents into the panel (`fairy admin import-agents`)
 
 Agents written into `config.yaml` can be moved into the panel's own list, so that they are kept like a host
 added with Add host (`managed-hosts.yaml`, tokens in `secrets/`) and `config.yaml` no longer has to be edited
 for them. It moves the `agents:` entries and the `systems:` entries of their Wake-on-LAN and BMC power-on. It
-does not touch `proxmox:` (clusters stay in config.yaml for now) or anything else.
+does not touch `proxmox:` (use `import-proxmox` separately) or anything else.
 
 What is carried over: name, url, site, group (when it differs from the site), `node`, `links_to`, power control,
 self-update, Wake-on-LAN relay, `power_links`, `power_exclude_from_total`, `ups_powers`, `ups_names`,
